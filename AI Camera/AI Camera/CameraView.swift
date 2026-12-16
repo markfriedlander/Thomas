@@ -200,8 +200,7 @@ struct CameraView: View {
             // status panel as the "developing" and "thermal" messages.
             VStack {
                 HStack(alignment: .top) {
-                    StatusFeedView(onOpenPreferences: { showingPreferences = true },
-                                   onOpenDarkRoom: { showingDarkRoom = true })
+                    StatusFeedView(onOpenDarkRoom: { showingDarkRoom = true })
                     Spacer()
                     darkRoomButton
                     preferencesButton
@@ -314,7 +313,7 @@ struct CameraView: View {
     /// The corner glyphs — quiet, one to a corner. They lose every fight with the shutter; they are
     /// doors out of the sacred screen, not part of it. Each wears `CaptureControlCircle` (defined by
     /// the status feed) so the three read as one family — a uniform disc, identical size regardless of
-    /// glyph width. (The privacy lock deliberately stays a capsule; it belongs to the status stack.)
+    /// glyph width. (Status capsules keep their own shape; they belong to the status stack.)
     private func cornerGlyph(_ name: String) -> some View {
         Image(systemName: name).modifier(CaptureControlCircle())
     }

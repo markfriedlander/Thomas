@@ -33,7 +33,7 @@ Everything else in this guide is depth you can come back to.
 3. **[Screens and settings](#screens-and-settings)**: a tour of everything you can see and touch, the camera screen, Preferences page by page, the Model Library, and the Dark Room.
 4. **[The Developer Tray](#the-developer-tray)**: watching a shot develop, moment by moment, and what the numbers, the glowing squares, and the steps really are.
 5. **[The models](#the-models)**: the eyes and hands Thomas can use, and how they differ.
-6. **[Privacy](#privacy)**: what stays on your device, what may leave, and how to tell.
+6. **[Privacy](#privacy)**: what stays on your device, and the one thing that can leave.
 7. **[Glossary](#glossary)**: the real terms, each explained in plain words.
 
 ---
@@ -71,7 +71,7 @@ A note on wording: Thomas's screens say "iPhone," "iPad," or "Mac" to match the 
 The camera screen is kept almost empty on purpose: the viewfinder and the shutter, and a few quiet controls in the corners.
 
 - **The viewfinder** fills the middle. It always shows the whole picture the camera will take, so on a screen of a different shape you will see black bands at the edges. Nothing you see is cropped away later, except in the square layouts (below).
-- **Upper left: the status panel.** The privacy lock, plus small labeled capsules that appear only while something needs saying (a shot developing, the device cooling down). See [The status capsules](#the-status-capsules).
+- **Upper left: the status panel.** Small labeled capsules that appear only while something needs saying (a shot developing, the device cooling down). See [The status capsules](#the-status-capsules).
 - **Upper right: the Dark Room** (a tray icon) and **Preferences** (a sliders icon).
 - **Bottom center: the shutter.**
 - **Bottom left: flip the camera** (front or back). It appears only when there is a second camera to flip to. A Mac with only its built-in camera has none, so the button is hidden there.
@@ -114,8 +114,6 @@ The upper-left panel shows only what is true right now, and is empty most of the
 
 | Capsule | What it means | Tap |
 |---|---|---|
-| **Closed padlock** | Nothing about your shots can leave the device right now. | The privacy explanation |
-| **Open padlock** | Something may leave: the look (Apple's eye, online) or the place name lookup. | The privacy explanation |
 | **Spinner · Developing** (or "Developing 3") | Shots are in the bath. | The Dark Room |
 | **Hourglass · Waiting to develop** | The next shot is waiting its turn behind other work. | The Dark Room |
 | **Flask · Mixing the developer…** | The drawing model is loading before its first step. | The Dark Room |
@@ -129,19 +127,6 @@ The upper-left panel shows only what is true right now, and is empty most of the
 | **Couldn't prepare; the first shot will** | The preparation did not finish; the next shot that draws will do it instead. | The preparation card |
 
 Only one Dark Room capsule shows at a time, and only one capsule ever speaks about heat. When the device is hot, "Cooling down" speaks over the count, because it is the reason nothing is moving.
-
-### The privacy lock
-
-The padlock is an indicator, not a passcode. It shows whether anything about your shots could leave the device right now, and it changes the moment you switch eyes, change the place stamp, or lose or gain a network connection.
-
-Two things can leave:
-
-- **The look.** With Apple's eye and a network connection, Apple may process the look on its Private Cloud Compute servers (encrypted in transit, held in memory that is not kept). With a downloaded eye, or with no network, or with the eye switched off, the look stays on your device.
-- **The place.** A place name ("Los Angeles, CA") is found by sending your location to Apple's mapping service. Raw coordinates are computed on your device and sent nowhere. With Location off, there is no place at all.
-
-The lock is closed only when both stay on the device. Tap it for two plain lines, one for the look and one for the place, each describing your situation right now and what you could change, plus a **Preferences** button that takes you to both remedies (a downloaded eye in the Model Library, and raw coordinates on the LENS page).
-
-One honest detail: a shot taken with Apple's eye while offline is looked at when it develops. If you are online by then, Apple may process it.
 
 ### Preferences: the front door
 
@@ -519,7 +504,7 @@ There is always an eye and a hand, because no single small model can both see an
 
 | Eye | Size | License | About a look* | In short |
 |---|---|---|---|---|
-| **Apple Intelligence** | Built in | Apple's | 4.9 s | Already on the device, nothing to download. A filter stops some images before the model sees them; Thomas then asks again with the filter relaxed. May use Apple's Private Cloud Compute when online. |
+| **Apple Intelligence** | Built in | Apple's | 4.9 s | Already on the device, nothing to download. A filter stops some images before the model sees them; Thomas then asks again with the filter relaxed. Runs on your device, like every eye. |
 | **Qwen3.5-2B** | 1.6 GB | Apache 2.0 | 5.2 s | Downloaded. Sees differently from Apple's model, and largely ignores instructions about how to speak. No content filter. |
 | **SmolVLM2-500M** | 1.0 GB | Apache 2.0 | 14.6 s | The smallest eye, about 500 million parameters against Qwen's two billion. A different lineage, no content filter, so it says what it sees whatever you point it at. Takes the least room and the least memory. |
 
@@ -542,12 +527,9 @@ Apple's eye needs a device with Apple Intelligence, with Apple Intelligence turn
 
 Thomas collects nothing. There are no accounts, no analytics, no advertising, and no servers run by the developer. Your pictures are saved in your own Photos library, not kept hostage in an app.
 
-Whether anything leaves your device depends on two choices, and the [privacy lock](#the-privacy-lock) shows the answer at every moment:
+Your photograph never leaves your device. Every eye looks at it on the device, Apple's included (Thomas uses Apple's on-device model, not its cloud one), and the hand always draws there.
 
-- **The eye.** A downloaded eye keeps the look on your device. Apple's eye may use Apple's Private Cloud Compute when you are online.
-- **The place.** Raw coordinates keep it on your device. A place name is looked up with Apple's mapping service when you are online.
-
-With a downloaded eye (or offline) and raw coordinates on (or Location off, or offline), Thomas sends nothing about a shot anywhere. The hand always draws on your device. (Once a print is in Photos, it is Photos' to handle: if you use iCloud Photos, Apple syncs it as it does every picture.)
+The one thing that can leave is the place. A place name ("Los Angeles, CA") is found by sending your current location to Apple's mapping service while the camera is open. Turn on **Stamp raw coordinates** (Preferences, LENS) and the footer shows latitude and longitude worked out on your device, with no lookup, so nothing about a shot leaves at all. With Location off there is no place stamp. (Once a print is in Photos, it is Photos' to handle: if you use iCloud Photos, Apple syncs it as it does every picture.)
 
 Other details:
 

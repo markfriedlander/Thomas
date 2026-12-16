@@ -1012,13 +1012,13 @@ struct PreferencesView: View {
             }
             Toggle("Stamp raw coordinates", isOn: $settings.stampRawCoordinates).font(.headline).tint(.green)
                 .toggleStyle(RowSwitchStyle())
-            // Only a downloaded eye keeps the whole shot on the device; Apple's eye may use Apple's servers
-            // when online (as the privacy lock says), so the promise is made only when it is true.
+            // Every eye looks on the device (Apple's included: Thomas asks only for its on-device model), and
+            // the hand always draws there, so the place-name lookup is the one thing that can leave. This line
+            // says so, now that the camera screen's privacy lock is gone (Mark, 2026-12-16). The lookup
+            // wording is Mark's (2026-11-14), moved here from the lock's popover.
             PrefLine(settings.stampRawCoordinates
-                     ? (settings.seer.token == "apple"
-                        ? "Latitude and longitude, with no lookup."
-                        : "Latitude and longitude, with no lookup: with this eye, nothing about the shot leaves your \(ThisDevice.deviceKind).")
-                     : "The footer names the place, looked up by Apple's mapping service.",
+                     ? "Latitude and longitude, with no lookup: nothing about the shot leaves your \(ThisDevice.deviceKind)."
+                     : "The footer names the place, looked up by sending your current location to Apple's mapping service while the camera is open. The rest of the shot stays on your \(ThisDevice.deviceKind).",
                      help: helpTopic("location"), open: $help)
         }
     }
@@ -1517,7 +1517,7 @@ struct PreferencesView: View {
                             body: "4:3 is the camera's whole sensor: the widest view. In the square layouts the square sees the most of the scene. On a tall screen the viewfinder has black bands above and below.\n\n16:9 is taller and narrower, like a video frame, and fills more of the screen. In the square layouts the square sees about a quarter less of the scene, as if zoomed in a little.")
         case "location":
             return PrefHelp(id: key, kicker: "THE LENS", title: "The place stamp",
-                            body: "The footer stamps where a shot was taken. Normally that's a place name (\"Los Angeles, CA\"), looked up by sending the coordinate to Apple's mapping service. Turn on raw coordinates to stamp latitude and longitude instead - no lookup, no network call - so with a downloaded local eye and hand, nothing about the shot leaves your \(device).")
+                            body: "The footer stamps where a shot was taken. Normally that's a place name (\"Los Angeles, CA\"), looked up by sending the coordinate to Apple's mapping service. Turn on raw coordinates to stamp latitude and longitude instead: no lookup and no network call, so nothing about the shot leaves your \(device). Every eye looks on your \(device), Apple's included, and the hand always draws there.")
         case "eye":
             return PrefHelp(id: key, kicker: "THE EYE", title: "Which eye",
                             body: "Apple's eye is built in and needs no download. The others are downloaded in the Model Library and shared with Hal and Posey, so anything they already have is here for free. Each sees differently; the Model Library says how each works and what the Developer Tray can show of it.")

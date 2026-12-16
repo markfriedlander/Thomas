@@ -71,8 +71,7 @@ final class ThomasAuditTests: XCTestCase {
     /// 2026-11-14 night; proofs chosen so none is also true on the screen before (independent plan review).
     static let routes: [Route] = [
         Route(tag: "capture", taps: [], proof: [.button("Shutter")], absent: [.anyLabel("dismiss popup")]),
-        Route(tag: "privacy", taps: [.buttonPrefix("Privacy:")],
-              proof: [.textPrefix("The look"), .anyLabel("dismiss popup")]),
+        // The "privacy" route (the lock's popover) left with the lock, 2026-12-16.
         Route(tag: "prefs-front", taps: [.button("Preferences")], proof: [.text("YOUR CAMERA, AS IT IS SET NOW")]),
         Route(tag: "prefs-lens", taps: [.button("Preferences"), .buttonPrefix("Lens:")], proof: [.text("FRAME 1 · THE LENS")]),
         Route(tag: "prefs-eye", taps: [.button("Preferences"), .buttonPrefix("Eye:")], proof: [.text("FRAME 2 · THE EYE")]),

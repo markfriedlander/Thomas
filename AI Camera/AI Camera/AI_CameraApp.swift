@@ -91,7 +91,7 @@
 //   33  StatusFeed (The Annunciator)
 //
 //  PrivacyMonitor.swift
-//   34  PrivacyMonitor (Could Anything Leave The Device?)
+//   34  PrivacyMonitor (Network And Location, Watched)
 //
 //  DarkRoomView.swift
 //   35  The Dark Room Screen (The Developing Queue)
@@ -180,8 +180,8 @@ struct AI_CameraApp: App {
     /// (no view to orphan it from). Compiled out of Release entirely.
     init() {
         SharedModelStore.configure(appGroupID: "group.com.MarkFriedlander.aifamily")
-        // The privacy lock watches the network from launch, not only once the camera's status area
-        // appears, so its first answer is a real reading (independent review, 2026-11-14).
+        // Network and Location are watched from launch, so the download sheet's cellular line and
+        // Preferences' Location line read real values the first time they show.
         PrivacyMonitor.shared.start()
         // Heavy work checks this between steps, so nothing runs on the GPU once the app is leaving.
         ForegroundGate.start()

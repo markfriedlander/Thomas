@@ -689,12 +689,9 @@ extension LocalAPIServer {
         let useEye: Bool
         let handPrompt: String
         let handStrength: Double
-        // The capture-screen privacy lock, computed from the same pure `PrivacyMonitor.state(...)`
-        // the UI uses, so the antenna sees exactly what the popover shows (instrument, don't infer).
-        let privacyLocked: Bool
-        let privacyLook: String
-        let privacyPlace: String
+        // The two facts PrivacyMonitor watches (the privacy lock built on them was removed 2026-12-16).
         let networkAvailable: Bool
+        let onCellular: Bool
         let locationAuthorized: Bool
         var dict: [String: Any] {
             ["seer": seer, "layout": layout, "drawsThirdFrame": drawsThirdFrame,
@@ -707,10 +704,8 @@ extension LocalAPIServer {
              "systemPrompt": systemPrompt,
              "developView": developView, "developmentKeepsake": developmentKeepsake, "separateFiles": separateFiles, "wordsCard": wordsCard,
              "negativesToKeep": negativesToKeep,
-             "privacy": ["locked": privacyLocked,
-                         "look": privacyLook,
-                         "place": privacyPlace,
-                         "networkAvailable": networkAvailable,
+             "network": ["available": networkAvailable,
+                         "cellular": onCellular,
                          "locationAuthorized": locationAuthorized]]
         }
     }
@@ -718,15 +713,9 @@ extension LocalAPIServer {
     @MainActor
     private static func readSettings() -> SettingsSnapshot {
         let s = Settings.shared
-        // Ensure the privacy monitor is live so network/location reads are accurate even if the
-        // capture panel hasn't appeared yet (idempotent). Then derive the lock exactly as the UI does.
+        // Ensure the monitor is live so network/location reads are accurate (idempotent).
         let mon = PrivacyMonitor.shared
         mon.start()
-        let privacy = PrivacyMonitor.state(seer: s.seer,
-                                           useEye: s.useEye,
-                                           rawCoordinates: s.stampRawCoordinates,
-                                           locationAuthorized: mon.isLocationAuthorized,
-                                           networkAvailable: mon.isNetworkAvailable)
         return SettingsSnapshot(
             seer: s.seer.token, layout: s.layout.rawValue,
             frameTwoShows: s.frameTwoShows.rawValue, drawingSize: s.drawingSize.rawValue,
@@ -746,10 +735,8 @@ extension LocalAPIServer {
             useEye: s.useEye,
             handPrompt: s.handPrompt,
             handStrength: s.handStrength,
-            privacyLocked: privacy.isLocked,
-            privacyLook: privacy.lookLine,
-            privacyPlace: privacy.placeLine,
             networkAvailable: mon.isNetworkAvailable,
+            onCellular: mon.isOnCellular,
             locationAuthorized: mon.isLocationAuthorized)
     }
 
@@ -1168,10 +1155,9 @@ extension LocalAPIServer {
     /// each view onstage as its own sheet — a false path no human ever produced (Model Library, especially,
     /// lives INSIDE Preferences, never as a lone sheet over the viewfinder).
     ///
-    ///   X-Screen: preferences | darkroom | modellibrary | capture | privacy | preparing | photos | about
+    ///   X-Screen: preferences | darkroom | modellibrary | capture | preparing | photos | about
     /// (`capture` backs all the way out to the bare capture screen, the way tapping Done does — so the
-    /// antenna can return home, not only open interior screens. `privacy` taps the lock to reveal its
-    /// popover; `photos` taps the Photos glyph, which leaves for the system Photos app; `about` pushes
+    /// antenna can return home, not only open interior screens. `photos` taps the Photos glyph, which leaves for the system Photos app; `about` pushes
     /// the About screen inside Preferences.)
     private func handleOpen(_ req: ParsedRequest) async -> (Int, String) {
         let screen = (req.headers["x-screen"] ?? "").lowercased()
@@ -1229,10 +1215,6 @@ extension LocalAPIServer {
             bridge.closePopovers += 1   // and a tap outside any open popover, as a person backing out does
             return (200, json(["screen": "capture", "opened": true,
                                "message": "Backed out to the bare capture screen the way tapping Done does. Screenshot with devicectl."]))
-        case "privacy", "lock":
-            bridge.tapPrivacyLock = true
-            return (200, json(["screen": "privacy", "opened": true,
-                               "message": "Tapped the privacy lock; its popover is showing on the capture screen. Screenshot with devicectl. (The lock lives on the capture screen - open there first.)"]))
         case "preparing", "preparation":
             guard HandPreparation.shared.isPreparing else {
                 return (409, #"{"error":"Nothing is preparing, so there is no Preparing pill to tap."}"#)
@@ -1257,7 +1239,7 @@ extension LocalAPIServer {
             return (200, json(["screen": "about", "opened": true,
                                "message": "Opened Preferences and pushed the About screen, the way tapping About Thomas does. Screenshot with devicectl."]))
         default:
-            return (400, #"{"error":"Pass X-Screen: preferences | darkroom | modellibrary | capture | privacy | preparing | photos | about | guide"}"#)
+            return (400, #"{"error":"Pass X-Screen: preferences | darkroom | modellibrary | capture | preparing | photos | about | guide"}"#)
         }
     }
 

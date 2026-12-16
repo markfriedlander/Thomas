@@ -548,8 +548,8 @@ private func thomasActiveModels() -> [ModelCredit] {
         case ModelCatalog.apple.id:
             return ModelCredit(
                 name: model.displayName,
-                // Not "on-device": with a network, Apple may handle a request on Private Cloud Compute, as the
-                // privacy lock says (independent review, 2026-11-14).
+                // Thomas asks only for SystemLanguageModel, Apple's on-device model (Seeing.swift); the separate
+                // Private Cloud Compute model is never used (checked 2026-11-21 against the SDK; Mark, 2026-12-16).
                 terms: "Apple's foundation model, part of Apple Intelligence in \(ThisDevice.deviceKind == "Mac" ? "macOS" : ThisDevice.deviceKind == "iPad" ? "iPadOS" : "iOS")",
                 attribution: nil,
                 url: nil

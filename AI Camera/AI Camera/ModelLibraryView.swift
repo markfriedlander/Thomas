@@ -883,15 +883,11 @@ struct ModelLicenseSheet: View {
     /// this the antenna could open interior screens but never return to capture — below human parity.
     var dismissToCapture = false
     /// = the taps outside an open popover that close it, part of backing out to the bare capture screen.
-    /// Counts up on every `POST /open X-Screen: capture`; `StatusFeedView` closes the privacy and Preparing
-    /// popovers when it changes. A counter, not a flag someone clears, so a second observer can never miss it
+    /// Counts up on every `POST /open X-Screen: capture`; `StatusFeedView` closes the Preparing popover
+    /// when it changes. A counter, not a flag someone clears, so a second observer can never miss it
     /// (independent review, 2026-11-15: going "home" left the privacy popover open, and an audit read it as
     /// the capture screen).
     var closePopovers = 0
-    /// = tapping the privacy lock capsule to reveal the popover. `StatusFeedView` mirrors this into its
-    /// real `showingPrivacy`, exactly as tapping the lock does, so the antenna can open (and screenshot)
-    /// the privacy explanation a human sees.
-    var tapPrivacyLock = false
     /// = tapping the "Preparing for shooting" pill to show its card. `StatusFeedView` mirrors this into
     /// its real `showingPreparation`, exactly as tapping the pill does.
     var tapPreparingPill = false

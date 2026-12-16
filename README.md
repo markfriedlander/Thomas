@@ -34,11 +34,11 @@ different one.
 
 ## Private by design
 
-No accounts, no servers, no analytics, no ads. The drawing always happens on your device. The seeing
-can too: choose a downloaded eye and nothing about your photograph leaves it. The built-in Apple
-Intelligence eye may use Apple's Private Cloud Compute when you are online, and a place name is looked
-up with Apple's mapping service unless you stamp raw coordinates instead. The lock on the camera
-screen shows, at every moment, whether anything can leave.
+No accounts, no servers, no analytics, no ads. Your photograph never leaves your device: every eye
+looks on the device, Apple Intelligence included (Thomas uses Apple's on-device model, not its cloud
+one), and the drawing always happens there too. The one thing that can leave is the place: a place
+name is looked up by sending your location to Apple's mapping service, unless you stamp raw
+coordinates instead, and then nothing leaves at all.
 
 ## How it works
 

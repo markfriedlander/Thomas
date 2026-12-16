@@ -11,8 +11,8 @@
 //  kept as a comment rather than a class name because the likely readers of a SwiftUI camera repo
 //  skew app-dev, and "annunciator" is aviation and industrial vocabulary.
 //
-//  WHY ONE FEED AND NOT THREE INDICATORS (Mark, 2026-07-20). Privacy, developing, and thermal all
-//  want the same corner of the same screen. Building three bespoke indicators that each reach for
+//  WHY ONE FEED AND NOT THREE INDICATORS (Mark, 2026-07-20). Developing, thermal and (until
+//  2026-12-16, when Mark removed it) the privacy lock all wanted the same corner of the same screen. Building three bespoke indicators that each reach for
 //  that corner is three fragile things to keep from colliding. Instead there is ONE feed: a
 //  producer publishes a small message under its own `kind`, the panel renders whatever is
 //  currently active. Adding a fourth status later costs a `publish(...)` call, not a fourth
@@ -45,11 +45,11 @@ nonisolated struct StatusMessage: Identifiable, Equatable {
     /// 2026-07-21): a single pill speaks for the whole condition of the dark room, in five states —
     /// cooling down, paused, developing N, N blocked, or (nothing to report) gone. The worker decides
     /// which by precedence; see `DarkRoomWorker.syncStatusFeed`.
-    enum Kind: Int, CaseIterable { case privacy = 0, darkRoom = 1, hand = 2 }
+    enum Kind: Int, CaseIterable { case darkRoom = 1, hand = 2 }
 
     /// What a tap does. An enum, not a closure, so the message stays a value; the renderer maps
-    /// each case to a behavior (present the privacy explanation, or open the Dark Room).
-    enum Tap: Equatable { case explainPrivacy, openDarkRoom, explainPreparation }
+    /// each case to a behavior (open the Dark Room, or explain the preparation).
+    enum Tap: Equatable { case openDarkRoom, explainPreparation }
 
     let kind: Kind
     /// An SF Symbol name, or `nil` when a spinner stands in for the icon.
@@ -134,19 +134,6 @@ nonisolated struct StatusMessage: Identifiable, Equatable {
                                       icon: "pause.fill",
                                       text: "Paused",
                                       tap: .openDarkRoom)
-
-    /// The privacy lock. Shown in BOTH states (Mark, 2026-07-20, standardized with Hal): a CLOSED
-    /// lock when nothing can leave the device (a local eye, or no network), an OPEN lock when the
-    /// Apple eye is chosen with a network up and a look may not stay on the device. Only the glyph
-    /// changes; the popover words are identical either way (they describe both cases). Glyph only,
-    /// no text on the capsule: the lock IS the message; the paragraph lives in the popover. Tap to
-    /// read it and jump to a local model.
-    static func privacy(locked: Bool) -> StatusMessage {
-        StatusMessage(kind: .privacy,
-                      icon: locked ? "lock" : "lock.open",
-                      text: "",
-                      tap: .explainPrivacy)
-    }
 }
 
 /// The single source of truth for what the annunciator is currently showing. Producers publish and
@@ -186,27 +173,18 @@ final class StatusFeed {
 /// The upper-left panel: a quiet vertical stack of capsules, one per active message. Empty (and so
 /// invisible) whenever nothing is active, which is most of the time.
 ///
-/// It also hosts the **privacy producer**, the one family whose condition is derived from live app
-/// state (the chosen eye plus network reachability) rather than pushed by a background worker. That
-/// derivation lives here, next to where it is shown, because this panel is always on the (root)
-/// capture screen; see the `.onChange` hooks below. The developing and thermal families are pushed
-/// by `DarkRoomWorker` directly and need nothing here.
+/// The developing and thermal families are pushed by `DarkRoomWorker` directly and the preparation
+/// pill by `HandPreparation`; the panel only renders. (It also hosted the privacy lock's producer
+/// until 2026-12-16; see PrivacyMonitor.swift's history.)
 struct StatusFeedView: View {
-    /// Opens Preferences, so the privacy explanation can offer a one-tap way to either pick a
-    /// downloaded local eye (via the Model Library inside Preferences) or switch off the place-name
-    /// lookup — the two remedies the popover names (Mark, 2026-07-28).
-    let onOpenPreferences: () -> Void
     /// Opens the Dark Room. The camera screen owns the one Dark Room sheet, so the pill, the camera's
     /// Dark Room button and the antenna all open the same screen (2026-11-13, when the button arrived).
     let onOpenDarkRoom: () -> Void
 
     @State private var feed = StatusFeed.shared
-    @State private var settings = Settings.shared
-    @State private var network = PrivacyMonitor.shared
-    @State private var showingPrivacy = false
     @State private var showingPreparation = false
     #if DEBUG
-    /// The antenna's UI bridge, so `POST /open privacy` opens the popover through the lock's own state.
+    /// The antenna's UI bridge, so `POST /open preparing` opens the card through the pill's own state.
     /// DEBUG-only. (The Dark Room verbs are honored by `CameraView`, which owns that sheet.)
     @State private var antennaBridge = AntennaUIBridge.shared
     #endif
@@ -217,90 +195,22 @@ struct StatusFeedView: View {
                 capsule(for: message)
             }
         }
-        // The privacy producer: recompute the lock whenever any input to the two-axis state changes
-        // (the eye, eye-on/off, the raw-coordinate setting, network, or Location authorization), and
-        // once when the panel first appears. The lock shows in BOTH states — a closed lock when
-        // nothing can leave, an open lock when the look OR the place may — so this publishes either
-        // way and only the glyph changes.
-        .task { network.start() }
-        .onAppear { refreshPrivacy() }
-        .onChange(of: settings.seer) { _, _ in refreshPrivacy() }
-        .onChange(of: settings.useEye) { _, _ in refreshPrivacy() }
-        .onChange(of: settings.stampRawCoordinates) { _, _ in refreshPrivacy() }
-        .onChange(of: network.isNetworkAvailable) { _, _ in refreshPrivacy() }
-        .onChange(of: network.isLocationAuthorized) { _, _ in refreshPrivacy() }
-        .onDisappear { feed.clear(.privacy) }
         #if DEBUG
-        // Human-parity: the antenna's privacy verb opens the popover through the lock's own state.
-        .onChange(of: antennaBridge.tapPrivacyLock) { _, want in
-            if want { showingPrivacy = true; antennaBridge.tapPrivacyLock = false }
-        }
         // Human-parity: the antenna's preparing verb opens the card through the pill's own state.
         .onChange(of: antennaBridge.tapPreparingPill) { _, want in
             if want { showingPreparation = true; antennaBridge.tapPreparingPill = false }
         }
         // Human-parity "back to capture": a person taps outside an open popover to close it.
         .onChange(of: antennaBridge.closePopovers) { _, _ in
-            showingPrivacy = false
             showingPreparation = false
         }
         #endif
     }
 
-    /// The current two-axis privacy state, derived purely from live app state. Computed in one place
-    /// so the feed glyph and the popover copy can never disagree.
-    private var privacyState: PrivacyState {
-        PrivacyMonitor.state(seer: settings.seer,
-                             useEye: settings.useEye,
-                             rawCoordinates: settings.stampRawCoordinates,
-                             locationAuthorized: network.isLocationAuthorized,
-                             networkAvailable: network.isNetworkAvailable)
-    }
-
-    private func refreshPrivacy() {
-        // The lock is shown in BOTH states — only the glyph differs. So this always publishes; it
-        // never clears on state, it just swaps the closed lock for the open one.
-        feed.publish(.privacy(locked: privacyState.isLocked))
-    }
-
-    /// The lock capsule's extra pressable margin: (44 - 29) / 2 and (44 - 41) / 2, rounded up.
-    private static let lockHitPadV: CGFloat = 8
-    private static let lockHitPadH: CGFloat = 2
-
     /// One capsule. Tappable only if the message names a tap action; otherwise a plain label.
     @ViewBuilder
     private func capsule(for message: StatusMessage) -> some View {
         switch message.tap {
-        case .explainPrivacy:
-            Button { showingPrivacy = true } label: {
-                // The lock draws 41 x 29 pt; Apple's minimum for a finger is 44 x 44 (the accessibility
-                // audit's list, 2026-11-15). Pad the pressable area to 44 x 44 and give the padding back
-                // to the layout, so the lock looks and sits exactly where it did.
-                capsuleBody(message)
-                    .padding(.vertical, Self.lockHitPadV).padding(.horizontal, Self.lockHitPadH)
-                    .contentShape(Rectangle())
-            }
-                .buttonStyle(.plain)
-                .padding(.vertical, -Self.lockHitPadV).padding(.horizontal, -Self.lockHitPadH)
-                // The lock is glyph-only; without a name VoiceOver read the symbol ("Unlock").
-                .accessibilityLabel(message.icon == "lock" ? "Privacy: stays on device" : "Privacy: may leave device")
-                .accessibilityShowsLargeContentViewer {
-                    Label(message.icon == "lock" ? "Stays on device" : "May leave device", systemImage: message.icon ?? "lock")
-                }
-                .popover(isPresented: $showingPrivacy) {
-                    PrivacyPopover(
-                        state: privacyState,
-                        onOpenPreferences: {
-                            showingPrivacy = false
-                            onOpenPreferences()
-                        })
-                    .presentationCompactAdaptation(.popover)
-                    // A solid dark card, in Thomas's dark look: the see-through glass took its colour from whatever
-                    // the camera saw, and over a bright scene the gray words fell below Apple's contrast minimum
-                    // (phone audit, 2026-11-15, items 1-3). The words are unchanged.
-                    .environment(\.colorScheme, .dark)
-                    .presentationBackground(Color(white: 0.11))
-                }
         case .openDarkRoom:
             Button { onOpenDarkRoom() } label: { capsuleBody(message) }
                 .buttonStyle(.plain)
@@ -313,10 +223,11 @@ struct StatusFeedView: View {
                 .buttonStyle(.plain)
                 .accessibilityShowsLargeContentViewer { Label(message.text, systemImage: "hourglass") }
                 .popover(isPresented: $showingPreparation) {
-                    // Without the heading the pill above already shows, on the same solid dark card and lighter gray
-                    // as the privacy popover (Mark, 2026-11-15: both).
+                    // Without the heading the pill above already shows, on a solid dark card in a lighter gray (Mark,
+                    // 2026-11-15). 0.72 white on the card is about 8 to 1, over Apple's 4.5 minimum (phone audit,
+                    // 2026-11-15; this gray came from the privacy popover, removed with the lock 2026-12-16).
                     HandPreparationCard(repoID: HandPreparation.shared.repoID ?? Settings.shared.selectedDrawer,
-                                        showsHeading: false, textGray: PrivacyPopover.bodyGray)
+                                        showsHeading: false, textGray: Color(white: 0.72))
                         .padding(16)
                         .frame(width: 300)
                         .presentationCompactAdaptation(.popover)
@@ -333,11 +244,11 @@ struct StatusFeedView: View {
             if message.showsSpinner {
                 ProgressView().tint(.white).scaleEffect(0.7)
             } else if let icon = message.icon {
-                // A glyph-only message (the privacy lock) at the corner buttons' icon size: at the pills' text
-                // size it looked small beside them (Mark, 2026-11-15, at the largest text size).
+                // A glyph-only message (the privacy lock was one, until 2026-12-16) at the corner buttons' icon
+                // size: at the pills' text size it looked small beside them (Mark, 2026-11-15).
                 Image(systemName: icon).font(message.text.isEmpty ? .title3 : .footnote.weight(.semibold))
             }
-            // Glyph-only messages (the privacy lock) carry no text: the glyph is the whole message.
+            // A glyph-only message carries no text: the glyph is the whole message.
             if !message.text.isEmpty {
                 Text(message.text)
                     .font(.footnote.weight(.medium))
@@ -346,8 +257,8 @@ struct StatusFeedView: View {
         .foregroundStyle(.white.opacity(0.85))
         .padding(.horizontal, 12).padding(.vertical, 7)
         .background(.black.opacity(0.35), in: Capsule())
-        // Stops growing at the largest standard size, as the camera's corner buttons do: past it the lock alone
-        // grew while the corners didn't, and "Preparing for shooting" became a bubble over the middle of the
+        // Stops growing at the largest standard size, as the camera's corner buttons do: past it the old lock
+        // alone grew while the corners didn't, and "Preparing for shooting" became a bubble over the middle of the
         // viewfinder, broken mid-word (seen on Mark's phone at the largest text size, 2026-11-15). A long press
         // shows it large (set on each button below); a tap opens its popup, which grows all the way (the cap is
         // on the capsule's drawing only, so the popups attached to the buttons don't inherit it).
@@ -361,9 +272,8 @@ struct StatusFeedView: View {
 /// every control would hug its own glyph and come out a different width. The dark disc also lifts a
 /// glyph off a bright viewfinder, where a bare white icon can vanish.
 ///
-/// NOT used for the privacy lock: the lock lives in the status stack, whose neighbors are the text
-/// capsules ("Developing…", "Cooling"), so it stays a capsule to match THEM, not the corner circles
-/// (Mark, 2026-07-28 — matching the lock to the corners would have broken it away from its own stack).
+/// Status capsules ("Developing…", "Cooling") are not corner controls and keep their own capsule
+/// shape (Mark, 2026-07-28, about the privacy lock that lived among them until 2026-12-16).
 struct CaptureControlCircle: ViewModifier {
     func body(content: Content) -> some View {
         content
