@@ -46,7 +46,7 @@ final class LiveEye: NSObject {
     static let shared = LiveEye()
 
     enum Phase: String {
-        case off, starting, looking, speaking, cooling
+        case off, starting, looking, speaking, slowed, cooling
     }
 
     private(set) var phase: Phase = .off
@@ -84,6 +84,8 @@ final class LiveEye: NSObject {
     static let liveLayerOne = "Describe what you see in one or two short sentences. Your words are spoken aloud while the camera moves."
 
     private var lastSaid = ""
+    /// Said "I'll look less often" for the current warm spell (said once, again only after it has cooled).
+    private var announcedSlowing = false
     private var loop: Task<Void, Never>?
     private weak var lens: Lens?
     private let synth = AVSpeechSynthesizer()
@@ -108,6 +110,7 @@ final class LiveEye: NSObject {
         lastLookSeconds = nil
         lastProblem = nil
         quietLooks = 0
+        announcedSlowing = false
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
         UIApplication.shared.isIdleTimerDisabled = true
         // Spoken audio: plays with the ring switch on silent (someone relying on it needs to hear it),
@@ -136,17 +139,27 @@ final class LiveEye: NSObject {
 
     private func run() async {
         while !Task.isCancelled {
-            // Continuous looking warms the phone. Past "serious", rest until it cools, and say why.
+            // Continuous looking warms the phone. Apple's levels: at "serious" reduce work, at "critical" as much
+            // as possible. So (Mark, 2026-12-16: "backing off, but still being useful"): at serious, keep looking
+            // but rest 15 s between looks, and say so once; only at critical, stop until it cools.
             let heat = ProcessInfo.processInfo.thermalState
-            if heat == .serious || heat == .critical {
+            if heat == .critical {
                 if phase != .cooling {
                     phase = .cooling
                     words = ""
-                    speak("Cooling down. I'll keep looking when the phone is cooler.")
+                    speak("The phone is too hot. I'll keep looking when it cools.")
                     await waitUntilSpoken()
                 }
                 try? await Task.sleep(for: .seconds(5))
                 continue
+            }
+            let slowed = heat == .serious
+            if slowed && !announcedSlowing {
+                announcedSlowing = true
+                speak("The phone is warm, so I'll look less often.")
+                await waitUntilSpoken()
+            } else if !slowed {
+                announcedSlowing = false
             }
             guard let lens, let frame = await lens.liveFrame() else {
                 try? await Task.sleep(for: .milliseconds(300))
@@ -169,12 +182,16 @@ final class LiveEye: NSObject {
                 // The scene hasn't changed: say nothing, keep the last words on screen, look again after a
                 // short rest (a still scene needn't be looked at as fast as a moving one).
                 quietLooks += 1
-                phase = .looking
-                try? await Task.sleep(for: .seconds(1.5))
+                phase = slowed ? .slowed : .looking
+                try? await Task.sleep(for: .seconds(slowed ? 15 : 1.5))
                 continue
             }
             if !said.isEmpty { lastSaid = said }
             await waitUntilSpoken()
+            if slowed {
+                phase = .slowed
+                try? await Task.sleep(for: .seconds(15))
+            }
             // Words only: nothing to wait for, so leave time to read before the next words replace these.
             if !speaks && !said.isEmpty {
                 let wordCount = said.split(separator: " ").count

@@ -405,7 +405,7 @@ struct CameraView: View {
     /// VoiceOver's to read.
     private var liveWords: some View {
         HStack(alignment: .center, spacing: 10) {
-            Text(live.words.isEmpty ? (live.phase == .cooling ? "Cooling down…" : "Looking…") : live.words)
+            Text(live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
