@@ -235,6 +235,12 @@ final class HandPreparation {
     /// work was killed by iOS for memory in July (AI_CameraApp: "PRE-WARM AT LAUNCH DISABLED").
     func prepareAfterLaunchIfNeeded() async {
         try? await Task.sleep(nanoseconds: 4_000_000_000)
+        // Not while the live eye runs: someone who opens Thomas to use live mode shouldn't have a minute and a
+        // half of Neural Engine work heating the phone under it (Mark, 2026-12-16). It starts once live is off;
+        // if a drawing shot comes first, that shot prepares it, as when memory is short (below).
+        while LiveEye.shared.isOn {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+        }
         let s = Settings.shared
         let repo = s.selectedDrawer
         guard s.drawsThirdFrame, ModelCatalog.model(id: repo)?.engine == .coreML,

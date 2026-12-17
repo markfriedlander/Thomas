@@ -59,6 +59,26 @@ final class LiveEye: NSObject {
     private(set) var lastLookSeconds: Double?
     /// The last thing that went wrong, said plainly (nil when nothing has).
     private(set) var lastProblem: String?
+    /// Looks that found nothing new, so Thomas said nothing (Mark, 2026-12-16: stay quiet when nothing changed).
+    private(set) var quietLooks = 0
+
+    /// Speak the words aloud (the default), or only show them (Mark, 2026-12-16: "a silent version where the
+    /// words are printed to screen but not said out loud... useful in some environments"). Remembered.
+    var speaks: Bool = (UserDefaults.standard.object(forKey: "liveEyeSpeaks") as? Bool) ?? true {
+        didSet {
+            UserDefaults.standard.set(speaks, forKey: "liveEyeSpeaks")
+            if !speaks {
+                synth.stopSpeaking(at: .immediate)   // muting stops the sentence in progress
+            } else if oldValue == false, isOn, !synth.isSpeaking, !words.isEmpty {
+                // Unmuting says what is on screen now, rather than waiting for the next new thing (Mark,
+                // 2026-12-16: "it didn't speak for a moment").
+                speak(words)
+            }
+        }
+    }
+
+    /// What a look answers when the scene holds nothing new: never shown, never spoken.
+    static let nothingNew = "SAME"
 
     /// The locked first line for a live look (the user's own system prompt follows it, as in a shot).
     static let liveLayerOne = "Describe what you see in one or two short sentences. Your words are spoken aloud while the camera moves."
@@ -87,6 +107,7 @@ final class LiveEye: NSObject {
         looks = 0
         lastLookSeconds = nil
         lastProblem = nil
+        quietLooks = 0
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
         UIApplication.shared.isIdleTimerDisabled = true
         // Spoken audio: plays with the ring switch on silent (someone relying on it needs to hear it),
@@ -144,8 +165,21 @@ final class LiveEye: NSObject {
             if Task.isCancelled { break }
             lastLookSeconds = Date().timeIntervalSince(started)
             looks += 1
+            if Self.isNothingNew(said) {
+                // The scene hasn't changed: say nothing, keep the last words on screen, look again after a
+                // short rest (a still scene needn't be looked at as fast as a moving one).
+                quietLooks += 1
+                phase = .looking
+                try? await Task.sleep(for: .seconds(1.5))
+                continue
+            }
             if !said.isEmpty { lastSaid = said }
             await waitUntilSpoken()
+            // Words only: nothing to wait for, so leave time to read before the next words replace these.
+            if !speaks && !said.isEmpty {
+                let wordCount = said.split(separator: " ").count
+                try? await Task.sleep(for: .seconds(max(2.5, Double(wordCount) * 0.3)))
+            }
         }
     }
 
@@ -165,7 +199,11 @@ final class LiveEye: NSObject {
         let instructions = PromptLayers.compose(layerOne: Self.liveLayerOne, userPrompt: settings.systemPrompt)
         let ask = lastSaid.isEmpty
             ? "Describe what you see."
-            : "A moment ago you said: \"\(lastSaid)\" Describe what you see now. If it is the same scene, say only what is new or different, in one short sentence."
+            : "A moment ago you said: \"\(lastSaid)\" Describe what you see now. If it is the same scene, say only what is new or different, in one short sentence. If nothing important has changed, reply with only the word \(Self.nothingNew)."
+        // After the first look, hold the words until they are all written, then speak them only if they say
+        // something new: Apple's eye does not reliably answer "SAME" when asked (measured 2026-12-16: a still
+        // countertop got the same three sentences again), so Thomas compares for himself (`saysTheSame`).
+        let holdUntilDone = !lastSaid.isEmpty
         var guardrails = SystemLanguageModel.Guardrails.default
         for attempt in 0..<2 {
             let session = LanguageModelSession(
@@ -181,9 +219,14 @@ final class LiveEye: NSObject {
                 for try await snapshot in stream {
                     if Task.isCancelled { return text }
                     text = snapshot.content
+                    // Hold back anything that may still turn out to be the "nothing new" answer.
+                    if holdUntilDone || Self.mayBeNothingNew(text) { continue }
                     words = text
                     spokenUpTo = speakFinishedSentences(of: text, from: spokenUpTo)
                 }
+                if Self.isNothingNew(text) { return text }
+                if holdUntilDone && Self.saysTheSame(text, as: lastSaid) { return Self.nothingNew }
+                words = text
                 speak(String(Array(text)[min(spokenUpTo, text.count)...]))
                 return text
             } catch let error as LanguageModelError {
@@ -222,11 +265,35 @@ final class LiveEye: NSObject {
         return cut
     }
 
+    /// The look's answer was "nothing new" (with or without a final full stop).
+    static func isNothingNew(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).uppercased() == nothingNew
+    }
+
+    /// Whether a new description says substantially what the last one said: the share of their meaningful
+    /// words (three letters or more, not "see"/"the"/"and"...) they have in common, 0.6 or more. Measured on
+    /// the phone 2026-12-16: the still countertop's three looks shared almost every such word.
+    static func saysTheSame(_ new: String, as old: String) -> Bool {
+        func words(_ s: String) -> Set<String> {
+            let skip: Set<String> = ["see", "the", "and", "with", "are", "its", "this", "that", "there", "from", "into", "has", "have"]
+            return Set(s.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 && !skip.contains($0) })
+        }
+        let a = words(new), b = words(old)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        return Double(a.intersection(b).count) / Double(a.union(b).count) >= 0.6
+    }
+
+    /// Still streaming and could yet be "nothing new" ("S", "SA", "SAM"...).
+    static func mayBeNothingNew(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).uppercased()
+        return t.isEmpty || nothingNew.hasPrefix(t)
+    }
+
     // MARK: The voice
 
     private func speak(_ text: String) {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !line.isEmpty else { return }
+        guard !line.isEmpty, speaks else { return }
         let utterance = AVSpeechUtterance(string: line)
         utterance.prefersAssistiveTechnologySettings = true
         unspoken += 1
@@ -253,7 +320,7 @@ final class LiveEye: NSObject {
     #if DEBUG
     /// The antenna's reading of the live eye (`GET /live`).
     var report: [String: Any] {
-        ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks,
+        ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks, "quietLooks": quietLooks, "speaks": speaks,
          "lastLookSeconds": lastLookSeconds as Any, "lastProblem": lastProblem as Any,
          "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false]
     }

@@ -530,7 +530,7 @@ extension LocalAPIServer {
     /// GET /darkroom — inspect the queue: how many shots are in the bath, the worker's live count,
     /// and each pending shot (id, status, when it was taken, and the parts of its frozen config).
     /// POST /live: X-Action: tap (the live eye's button: opens the warning, or stops it when on) |
-    /// start | cancel (the warning's buttons). Human parity: each flips the state a finger flips
+    /// start | cancel (the warning's buttons) | speaker (the speaker switch beside the words). Human parity: each flips the state a finger flips
     /// (AntennaUIBridge); the live eye then runs exactly as it does for a person. GET /live reads it.
     private func handleLive(_ req: ParsedRequest) async -> (Int, String) {
         let action = (req.headers["x-action"] ?? "").lowercased()
@@ -539,11 +539,15 @@ extension LocalAPIServer {
         case "tap":
             bridge.tapLiveEye = true
             return (200, json(["action": "tap", "message": "Tapped the live eye's button."]))
+        case "speaker":
+            // The speaker switch beside the words: a tap toggles speaking (its button calls the same toggle).
+            LiveEye.shared.speaks.toggle()
+            return (200, json(["action": "speaker", "speaks": LiveEye.shared.speaks]))
         case "start", "cancel":
             bridge.answerLiveWarning = action
             return (200, json(["action": action, "message": "Tapped \(action == "start" ? "Start" : "Cancel") on the live eye's warning."]))
         default:
-            return (400, #"{"error":"Pass X-Action: tap | start | cancel"}"#)
+            return (400, #"{"error":"Pass X-Action: tap | start | cancel | speaker"}"#)
         }
     }
 

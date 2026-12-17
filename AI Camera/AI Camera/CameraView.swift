@@ -203,9 +203,13 @@ struct CameraView: View {
             // status panel as the "developing" and "thermal" messages.
             VStack {
                 HStack(alignment: .top) {
-                    // Upper left, where the privacy lock was (Mark, 2026-12-16). Not on a Mac yet: see LiveEye.swift.
-                    if !ProcessInfo.processInfo.isiOSAppOnMac { liveEyeButton }
-                    StatusFeedView(onOpenDarkRoom: { showingDarkRoom = true })
+                    // Upper left, where the privacy lock was (Mark, 2026-12-16), on its own line above the status
+                    // pills so they keep their width (beside it, "Preparing" wrapped to four lines). Not on a Mac
+                    // yet: see LiveEye.swift.
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !ProcessInfo.processInfo.isiOSAppOnMac { liveEyeButton }
+                        StatusFeedView(onOpenDarkRoom: { showingDarkRoom = true })
+                    }
                     Spacer()
                     darkRoomButton
                     preferencesButton
@@ -355,33 +359,76 @@ struct CameraView: View {
             .accessibilityShowsLargeContentViewer { Label("Dark Room", systemImage: "tray.full") }
     }
 
-    /// The live eye: Thomas says what he sees, out loud, as you point. A tap while it runs stops it.
+    /// The live eye's switch: a word, not a symbol (Mark, 2026-12-16: "LIVE" says what it does, and can't be
+    /// mistaken for Thomas's eye). Two states told apart by more than color (Apple: "Convey information with
+    /// more than color alone"): OFF is an outlined capsule, ON a filled red one with a dot, "● LIVE", like a
+    /// recording light. A faint dark fill under the outline keeps it readable over a bright scene.
     private var liveEyeButton: some View {
         Button {
             if live.isOn { live.stop() } else { showingLiveWarning = true }
-        } label: { cornerGlyph(live.isOn ? "eye.fill" : "eye") }
-            .accessibilityLabel(live.isOn ? "Live eye, on" : "Live eye")
-            .accessibilityHint(live.isOn ? "Stops Thomas describing." : "Thomas describes what the camera sees, out loud, as you point it.")
-            .accessibilityShowsLargeContentViewer { Label("Live eye", systemImage: "eye") }
+        } label: {
+            HStack(spacing: 5) {
+                if live.isOn { Circle().fill(.white).frame(width: 8, height: 8) }
+                // Semibold, softly outlined: the heaviest weight and a bright outline made it the loudest thing
+                // in the corner even when off (Mark, 2026-12-16, looking at it on the phone).
+                Text("LIVE").font(.subheadline.weight(.semibold)).tracking(0.4)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background {
+                Capsule().fill(live.isOn ? Self.liveRed : Color.black.opacity(0.35))
+            }
+            .overlay {
+                if !live.isOn { Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1) }
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // as the corner buttons: stops growing here
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Live")
+        .accessibilityValue(live.isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityHint(live.isOn ? "Stops Thomas describing." : "Thomas describes what the camera sees, as you point it.")
+        .accessibilityShowsLargeContentViewer { Text(live.isOn ? "Live, on" : "Live, off") }
     }
+
+    /// The live switch's red: the Dark Room's safelight family.
+    static let liveRed = Color(red: 0.86, green: 0.18, blue: 0.14)
 
     /// Said each time the live eye is turned on (Mark, 2026-12-16: "Thomas is wrong" at times; say so when
     /// this is activated). Draft wording, for Mark to change.
     static let liveWarning = "Thomas will say what the camera sees, out loud, as you point it. He is sometimes wrong, and he sounds just as sure when he is. Don't rely on him where a mistake could hurt you, such as crossing a street, reading a medicine label, or finding your way."
 
-    /// The live eye's newest words, above the shutter, large. Hidden from VoiceOver: the spoken voice is
-    /// the channel, and VoiceOver reading the same words would say everything twice.
+    /// The live eye's newest words, above the shutter, large, with the speaker switch beside them (Mark,
+    /// 2026-12-16: spoken by default; words only for quiet places, switchable without stopping). While Thomas
+    /// speaks, the words are hidden from VoiceOver (it would say everything twice); with speech off, they are
+    /// VoiceOver's to read.
     private var liveWords: some View {
-        Text(live.words.isEmpty ? (live.phase == .cooling ? "Cooling down…" : "Looking…") : live.words)
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(.white)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .frame(maxWidth: 600)
-            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
-            .padding(.bottom, 14)
-            .accessibilityHidden(true)
-            .animation(.easeOut(duration: 0.2), value: live.words)
+        HStack(alignment: .center, spacing: 10) {
+            Text(live.words.isEmpty ? (live.phase == .cooling ? "Cooling down…" : "Looking…") : live.words)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(live.speaks)
+                .accessibilityAddTraits(.updatesFrequently)
+                .animation(.easeOut(duration: 0.2), value: live.words)
+            Button { live.speaks.toggle() } label: {
+                Image(systemName: live.speaks ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    .font(.title3)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Speak the words")
+            .accessibilityValue(live.speaks ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 8)
+        .frame(maxWidth: 600)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.bottom, 14)
     }
 
     private var preferencesButton: some View {
