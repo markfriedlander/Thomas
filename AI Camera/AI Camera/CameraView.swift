@@ -396,7 +396,7 @@ struct CameraView: View {
     static let liveRed = Color(red: 0.86, green: 0.18, blue: 0.14)
 
     /// Said each time the live eye is turned on (Mark, 2026-12-16: "Thomas is wrong" at times; say so when
-    /// this is activated). Draft wording, for Mark to change.
+    /// this is activated). Wording approved by Mark, 2026-12-16 ("I thought it was perfect").
     static let liveWarning = "Thomas will say what the camera sees, out loud, as you point it. He is sometimes wrong, and he sounds just as sure when he is. Don't rely on him where a mistake could hurt you, such as crossing a street, reading a medicine label, or finding your way."
 
     /// The live eye's newest words, above the shutter, large, with the speaker switch beside them (Mark,
