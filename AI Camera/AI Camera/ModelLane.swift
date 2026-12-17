@@ -68,10 +68,23 @@ actor ModelLane {
             // onto the heat. No-op when cool; cancellable, so a stop is never stuck behind it.
             await ThermalGovernor.shared.pace()
             await self.waitForBeside()
-            let result = await work()
-            // The settle is part of the op, not a courtesy after it: the next caller must
-            // not begin until this one's world is not just dropped but reclaimed.
-            await Self.settle(after: label)
+            // MLX reports a GPU failure to an error handler, and with none installed it ends the app
+            // (crash reports from the field, 2026-11-12 and 2026-12-08; NEXT). With this one, the failure
+            // is recorded instead (GPUFault), the work stops at its next step (ForegroundGate), and this
+            // one shot comes out without what failed. Task-local, so it covers everything this op runs,
+            // MLX's own generation task included. (A failure MLX throws on Metal's completion thread
+            // cannot be caught from here: that one is avoided, not caught. See GPUFault.)
+            _ = GPUFault.take()
+            let result = await withErrorHandler({ GPUFault.record($0) }) {
+                let r = await work()
+                // The settle is part of the op, not a courtesy after it: the next caller must
+                // not begin until this one's world is not just dropped but reclaimed.
+                await Self.settle(after: label)
+                return r
+            }
+            if let fault = GPUFault.take() {
+                cameraLog("LANE: \(label) ended after a GPU failure, caught: \(fault)")
+            }
             return result
         }
         // Update the tail synchronously, before any suspension, so a second caller entering
@@ -217,6 +230,7 @@ nonisolated enum ForegroundGate {
     /// Call between GPU steps. Waits while the app is inactive (on a phone), and returns false once it
     /// is in the background, meaning "stop now and abandon".
     static func mayContinue() async -> Bool {
+        if GPUFault.hasFault { return false }   // the GPU failed this op: stop at this step
         if !ProcessInfo.processInfo.isiOSAppOnMac {
             while current == .inactive && !inactiveLongEnough { try? await Task.sleep(nanoseconds: 100_000_000) }
         }
@@ -226,10 +240,41 @@ nonisolated enum ForegroundGate {
     /// For work that can't wait between steps (the eye's words arrive from a stream that keeps going):
     /// true while it may keep running. On a phone it must stop as soon as the app is inactive.
     static var mayRunGPU: Bool {
+        if GPUFault.hasFault { return false }   // the GPU failed this op: stop now
         if ProcessInfo.processInfo.isiOSAppOnMac { return current != .background }
         return current == .active || (current == .inactive && inactiveLongEnough)
     }
 
+}
+
+/// A GPU failure MLX reported during the lane's current operation, caught instead of ending the app.
+///
+/// WHY (Mark, 2026-12-16, after the first field crash reports). Three crashes from users, one cause: the
+/// GPU failed a command (out of memory on a 4 GB iPad, or work refused after leaving for the background;
+/// the reports don't say which) and MLX, with no handler installed, ended the app. Two kinds:
+///   - **Reported at a wait** (`Stream.synchronize`, the 2.0 crash in `ModelLane.settle`): MLX hands it to
+///     the error handler, which `ModelLane.run` now installs; it lands here and the op stops cleanly.
+///   - **Thrown on Metal's completion thread** (`check_error` in a command buffer's completed handler, the
+///     1.0 crashes): a C++ exception on a thread Swift does not own. Nothing in Thomas can catch it; the
+///     defense is not causing it (no GPU work in the background, ForegroundGate; no model too big for the
+///     device). And a shot that dies this way is not retried on its own (ShotRecord.unfinishedStarts).
+/// The first message of an op is kept (later ones are its echoes), logged with the op's name.
+nonisolated enum GPUFault {
+    private static let message = Mutex<String?>(nil)
+
+    static func record(_ text: String) {
+        let first = message.withLock { m -> Bool in
+            guard m == nil else { return false }
+            m = text
+            return true
+        }
+        if first { cameraLog("GPU: MLX reported a failure, caught: \(text)") }
+    }
+
+    static var hasFault: Bool { message.withLock { $0 != nil } }
+
+    /// The recorded failure, cleared.
+    static func take() -> String? { message.withLock { m in defer { m = nil }; return m } }
 }
 
 // ==== LEGO END: 9 The Model Lane (Serialization + Settle) ====

@@ -1,0 +1,322 @@
+//
+//  LiveEye.swift
+//  AI Camera
+//
+//  The live eye: point the camera and Thomas says what he sees, out loud, again and again, as you
+//  move. Words only; the hand is far too slow to keep up. The shutter still takes a full shot.
+//
+//  Why it exists (Mark, 2026-12-16): "the thing I'm most excited about." For play, and for people
+//  who can't see well: an old friend said so, unprompted, under Part 1 of the article, and so had
+//  a Claude before him. Which is also why turning it on shows a warning: Thomas is sometimes wrong,
+//  and he states what he sees with the same confidence when he is (Principle 3). In the art camera
+//  the photo sits beside the words and the viewer judges; here the listener may not be able to.
+//  Mark: "a real concern for a specific group of people using a specific portion of the app where
+//  mistakes could be harmful if the tendency were not understood." The warning is for this feature,
+//  once per start, never a disclaimer on each description.
+//
+//  THE RHYTHM. Look, speak, and look again only when the speaking is done. So the voice never falls
+//  behind the camera: whatever Thomas says is about what the camera saw a moment ago, never a backlog.
+//  Each look after the first is told what was said last, and asked for what is new, so moving the
+//  camera brings news and holding it still doesn't bring the same paragraph again.
+//
+//  THE EYE. Apple's, for this prototype: built in, nothing to load between looks, and it streams, so
+//  the first sentence is spoken while the rest is still being written. It runs on the device (Thomas
+//  asks only for `SystemLanguageModel`; see PrivacyMonitor.swift's history). The user's system prompt
+//  and temperature still apply; only the locked first line differs, asking for one or two short
+//  sentences because listening is slower than reading.
+//
+//  THE VOICE. `AVSpeechSynthesizer`, with `prefersAssistiveTechnologySettings`: when VoiceOver or
+//  Spoken Content is on, Thomas speaks in that voice at that rate, the one the listener chose. The
+//  audio goes wherever the phone's sound goes (the speaker, or AirPods).
+//
+//  THE FRAMES. Taken from the camera's preview stream (`Lens.liveFrame`), not by photographing: no
+//  shutter sound, nothing saved. Not offered on a Mac yet: its camera preview proved fragile with a
+//  second consumer (NEXT, the Mac camera research), so CameraView hides the button there.
+//
+
+import SwiftUI
+import AVFoundation
+import FoundationModels
+
+// ==== LEGO START: 44 The Live Eye (Looking And Speaking As You Point) ====
+
+@MainActor
+@Observable
+final class LiveEye: NSObject {
+    static let shared = LiveEye()
+
+    enum Phase: String {
+        case off, starting, looking, speaking, cooling
+    }
+
+    private(set) var phase: Phase = .off
+    var isOn: Bool { phase != .off }
+    /// What is on screen: the newest description, growing as its words arrive.
+    private(set) var words = ""
+    /// Looks finished since the live eye was turned on, and how long the last one took (frame to the
+    /// end of its words, speaking not included). For the antenna, and to tune the rhythm.
+    private(set) var looks = 0
+    private(set) var lastLookSeconds: Double?
+    /// The last thing that went wrong, said plainly (nil when nothing has).
+    private(set) var lastProblem: String?
+
+    /// The locked first line for a live look (the user's own system prompt follows it, as in a shot).
+    static let liveLayerOne = "Describe what you see in one or two short sentences. Your words are spoken aloud while the camera moves."
+
+    private var lastSaid = ""
+    private var loop: Task<Void, Never>?
+    private weak var lens: Lens?
+    private let synth = AVSpeechSynthesizer()
+    /// Utterances queued and not yet finished, and who is waiting for them to finish.
+    private var unspoken = 0
+    private var allSpoken: CheckedContinuation<Void, Never>?
+
+    private override init() {
+        super.init()
+        synth.delegate = self
+    }
+
+    // MARK: On and off
+
+    func start(with lens: Lens) {
+        guard phase == .off else { return }
+        self.lens = lens
+        phase = .starting
+        words = ""
+        lastSaid = ""
+        looks = 0
+        lastLookSeconds = nil
+        lastProblem = nil
+        // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
+        UIApplication.shared.isIdleTimerDisabled = true
+        // Spoken audio: plays with the ring switch on silent (someone relying on it needs to hear it),
+        // and other sound ducks under it rather than stopping.
+        let audio = AVAudioSession.sharedInstance()
+        try? audio.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? audio.setActive(true)
+        lens.startFrameTap()
+        loop = Task { await run() }
+    }
+
+    func stop() {
+        guard phase != .off else { return }
+        loop?.cancel()
+        loop = nil
+        synth.stopSpeaking(at: .immediate)
+        everythingSpoken()
+        lens?.stopFrameTap()
+        UIApplication.shared.isIdleTimerDisabled = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        phase = .off
+        words = ""
+    }
+
+    // MARK: The loop
+
+    private func run() async {
+        while !Task.isCancelled {
+            // Continuous looking warms the phone. Past "serious", rest until it cools, and say why.
+            let heat = ProcessInfo.processInfo.thermalState
+            if heat == .serious || heat == .critical {
+                if phase != .cooling {
+                    phase = .cooling
+                    words = ""
+                    speak("Cooling down. I'll keep looking when the phone is cooler.")
+                    await waitUntilSpoken()
+                }
+                try? await Task.sleep(for: .seconds(5))
+                continue
+            }
+            guard let lens, let frame = await lens.liveFrame() else {
+                try? await Task.sleep(for: .milliseconds(300))
+                continue
+            }
+            if Task.isCancelled { break }
+            phase = .looking
+            let started = Date()
+            guard let said = await describe(frame) else {
+                // Apple's eye can't look at all (Apple Intelligence off, or not on this device): it has
+                // said why; nothing will change by trying again.
+                await waitUntilSpoken()
+                stop()
+                return
+            }
+            if Task.isCancelled { break }
+            lastLookSeconds = Date().timeIntervalSince(started)
+            looks += 1
+            if !said.isEmpty { lastSaid = said }
+            await waitUntilSpoken()
+        }
+    }
+
+    /// One look: the words stream in, each finished sentence is spoken as soon as it is complete, and
+    /// the rest when the stream ends. Returns what was said ("" when nothing was), or nil when Apple's
+    /// eye cannot look at all. A block from Apple's filter is asked once more with the filter relaxed,
+    /// as a shot's look is (`Eye.lookWithRetry`); a refusal is the machine's own answer and is spoken.
+    private func describe(_ image: CGImage) async -> String? {
+        let readiness = Readiness.current
+        guard readiness.isReady else {
+            lastProblem = readiness.explanation
+            words = readiness.explanation
+            speak(readiness.explanation)
+            return nil
+        }
+        let settings = Settings.shared
+        let instructions = PromptLayers.compose(layerOne: Self.liveLayerOne, userPrompt: settings.systemPrompt)
+        let ask = lastSaid.isEmpty
+            ? "Describe what you see."
+            : "A moment ago you said: \"\(lastSaid)\" Describe what you see now. If it is the same scene, say only what is new or different, in one short sentence."
+        var guardrails = SystemLanguageModel.Guardrails.default
+        for attempt in 0..<2 {
+            let session = LanguageModelSession(
+                model: SystemLanguageModel(useCase: .general, guardrails: guardrails),
+                instructions: Instructions(instructions))
+            var text = ""
+            var spokenUpTo = 0
+            do {
+                let stream = session.streamResponse(options: GenerationOptions(temperature: settings.temperature)) {
+                    ask
+                    Attachment(image)
+                }
+                for try await snapshot in stream {
+                    if Task.isCancelled { return text }
+                    text = snapshot.content
+                    words = text
+                    spokenUpTo = speakFinishedSentences(of: text, from: spokenUpTo)
+                }
+                speak(String(Array(text)[min(spokenUpTo, text.count)...]))
+                return text
+            } catch let error as LanguageModelError {
+                switch error {
+                case .guardrailViolation where attempt == 0:
+                    guardrails = .permissiveContentTransformations
+                    continue
+                case .refusal(let refusal):
+                    let own = (try? await refusal.explanation)?.content ?? refusal.debugDescription
+                    words = own
+                    speak(own)
+                    return own
+                default:
+                    lastProblem = error.errorDescription ?? error.debugDescription
+                    return ""
+                }
+            } catch {
+                lastProblem = error.localizedDescription
+                return ""
+            }
+        }
+        return ""
+    }
+
+    /// Speak every sentence that has finished since `spoken` (a count of characters), and return the new
+    /// count. A sentence has finished when its end mark is followed by a space, so "4.9" mid-number and a
+    /// last sentence still being written are left for later.
+    private func speakFinishedSentences(of text: String, from spoken: Int) -> Int {
+        let chars = Array(text)
+        guard chars.count > spoken + 1 else { return spoken }
+        var cut = spoken
+        for i in spoken..<(chars.count - 1) where ".!?".contains(chars[i]) && chars[i + 1] == " " {
+            cut = i + 1
+        }
+        if cut > spoken { speak(String(chars[spoken..<cut])) }
+        return cut
+    }
+
+    // MARK: The voice
+
+    private func speak(_ text: String) {
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.isEmpty else { return }
+        let utterance = AVSpeechUtterance(string: line)
+        utterance.prefersAssistiveTechnologySettings = true
+        unspoken += 1
+        if phase == .looking { phase = .speaking }
+        synth.speak(utterance)
+    }
+
+    private func waitUntilSpoken() async {
+        guard unspoken > 0 else { return }
+        await withCheckedContinuation { allSpoken = $0 }
+    }
+
+    private func utteranceEnded() {
+        unspoken = max(0, unspoken - 1)
+        if unspoken == 0 { everythingSpoken() }
+    }
+
+    private func everythingSpoken() {
+        unspoken = 0
+        allSpoken?.resume()
+        allSpoken = nil
+    }
+
+    #if DEBUG
+    /// The antenna's reading of the live eye (`GET /live`).
+    var report: [String: Any] {
+        ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks,
+         "lastLookSeconds": lastLookSeconds as Any, "lastProblem": lastProblem as Any,
+         "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false]
+    }
+    #endif
+}
+
+extension LiveEye: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.utteranceEnded() }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.utteranceEnded() }
+    }
+}
+
+/// Hands over the newest camera frame when asked: the live eye's window onto the preview stream.
+/// The capture queue offers every frame; only the one after a request is converted, scaled to at most
+/// 1,280 pixels on its long side (plenty for the eye, and cheap), and handed back. No frame is held,
+/// so the camera's own buffers are never starved.
+nonisolated final class LiveFrameTap: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    let queue = DispatchQueue(label: "com.MarkFriedlander.AI-Camera.LiveFrames")
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<CGImage?, Never>?
+    private let context = CIContext()
+
+    func nextFrame() async -> CGImage? {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            let older = waiting
+            waiting = continuation
+            lock.unlock()
+            older?.resume(returning: nil)
+        }
+    }
+
+    /// Release anyone waiting (the tap is closing).
+    func cancelPending() {
+        lock.lock()
+        let w = waiting
+        waiting = nil
+        lock.unlock()
+        w?.resume(returning: nil)
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        lock.lock()
+        guard let continuation = waiting else { lock.unlock(); return }
+        waiting = nil
+        lock.unlock()
+        guard let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+            continuation.resume(returning: nil)
+            return
+        }
+        var image = CIImage(cvPixelBuffer: pixels)
+        let longest = max(image.extent.width, image.extent.height)
+        if longest > 1280 {
+            let scale = 1280 / longest
+            image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        }
+        continuation.resume(returning: context.createCGImage(image, from: image.extent))
+    }
+}
+
+// ==== LEGO END: 44 The Live Eye (Looking And Speaking As You Point) ====

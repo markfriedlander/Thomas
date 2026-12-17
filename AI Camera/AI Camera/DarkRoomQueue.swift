@@ -190,6 +190,13 @@ nonisolated struct ShotRecord: Codable, Sendable, Identifiable {
     /// stays queued and is looked at again, up to `DarkRoomWorker.eyeTries` times, before it is saved
     /// with no words (review round 3, 2026-11-14: one transient failure used to cost the words for good).
     var eyeFailures: Int? = nil
+
+    /// Develops of this shot that began and never ended: set as the lane starts the work, cleared when it
+    /// returns. Found set at the next pick, it means Thomas died while developing this shot (a crash, or
+    /// iOS ending it), and the shot is `stopped` rather than developed again on its own: a user's iPad
+    /// crashed twice on one shot, the second time 34 s after reopening (field crash reports, read
+    /// 2026-12-16; Mark: don't try it again automatically). Optional, so old records decode as nil.
+    var unfinishedStarts: Int? = nil
 }
 
 /// Coarse status. `done` is never a value — a done shot is deleted, not marked. `blocked` means
@@ -198,6 +205,9 @@ nonisolated struct ShotRecord: Codable, Sendable, Identifiable {
 nonisolated enum ShotStatus: String, Codable, Sendable {
     case pending
     case blocked
+    /// Thomas closed while developing this shot (see `ShotRecord.unfinishedStarts`). It waits for the
+    /// person to choose Develop again (or delete it); nothing develops it on its own.
+    case stopped
 }
 
 /// Where a shot is in the pipeline right now — surfaced by the worker for the one shot it is
@@ -291,6 +301,30 @@ actor DarkRoomStore {
 
     /// Persist a changed record (e.g. status → blocked, or a new `queueOrder`).
     func update(_ record: ShotRecord) throws { try writeRecord(record) }
+
+    /// The lane has started developing this shot: written before any model runs, so a death mid-develop
+    /// leaves the mark on disk (`ShotRecord.unfinishedStarts`).
+    func markStarted(_ id: UUID) {
+        guard var r = record(for: id) else { return }
+        r.unfinishedStarts = (r.unfinishedStarts ?? 0) + 1
+        try? writeRecord(r)
+    }
+
+    /// The develop returned (saved, abandoned for the background, or failed): Thomas is alive, so the mark
+    /// comes off. A saved shot is already gone, which is fine.
+    func markEnded(_ id: UUID) {
+        guard var r = record(for: id), r.unfinishedStarts != nil else { return }
+        r.unfinishedStarts = nil
+        try? writeRecord(r)
+    }
+
+    /// The person chose Develop on a stopped shot: it rejoins the queue, mark cleared.
+    func developAgain(_ id: UUID) {
+        guard var r = record(for: id) else { return }
+        r.status = .pending
+        r.unfinishedStarts = nil
+        try? writeRecord(r)
+    }
 
     /// Apply a hand-set order: the given ids become positions 0, 1, 2… Any record not in the list
     /// is left as it was. Called from the Dark Room's drag-to-reorder.
@@ -597,6 +631,14 @@ final class DarkRoomWorker {
     /// Begin developing if not already, and mark that there is new work. Idempotent; cheap to
     /// over-call (after every enqueue, on every foreground activation, and when a model download
     /// finishes so blocked shots get another look).
+    /// Develop a stopped shot again, at the person's word (the Dark Room's Develop button).
+    func developAgain(_ id: UUID) {
+        Task {
+            await DarkRoomStore.shared.developAgain(id)
+            kick()
+        }
+    }
+
     func kick() {
         // Never start (or clear a suspend) while Thomas is in the background: a model download finishing
         // there kicks too, and it used to clear `suspended` and start developing in the background, where
@@ -777,6 +819,16 @@ final class DarkRoomWorker {
     /// model takes effect the next time the worker looks.
     private func reconcileBlocked(_ records: [ShotRecord]) async {
         for record in records {
+            // Stopped waits for the person, whatever is installed.
+            if record.status == .stopped { continue }
+            // Thomas died while developing this one last time: stop, don't develop it again on its own.
+            // (Not the shot developing right now: its mark is its own, set by this very process.)
+            if (record.unfinishedStarts ?? 0) > 0, record.id != currentShotID {
+                var r = record; r.status = .stopped; r.blockedModel = nil
+                try? await DarkRoomStore.shared.update(r)
+                cameraLog("DARKROOM: shot \(record.id) stopped — Thomas closed while developing it")
+                continue
+            }
             if let needs = Self.missingModel(for: record.config) {
                 if record.status != .blocked || record.blockedModel != needs {
                     var r = record; r.status = .blocked; r.blockedModel = needs
@@ -903,6 +955,8 @@ final class DarkRoomWorker {
                     self.abandonedToRetry = true
                     return (Perception.broke(reason: "a model this shot needs was removed"), nil, "")
                 }
+                // From here a model may run: mark it, so a death mid-develop is known next launch.
+                await DarkRoomStore.shared.markStarted(shot.id)
                 self.tripsAtWorkStart = ForegroundGate.backgroundEntries
                 self.currentStage = .seeing
                 // A fresh trace for this shot (the Developer Tray watches it live); a shot that draws
@@ -912,6 +966,7 @@ final class DarkRoomWorker {
                 return await Shot.seeThenDraw(photograph, config: config,
                                               onStage: { stage in self.currentStage = stage })
             }
+        await DarkRoomStore.shared.markEnded(shot.id)   // alive: whatever happened, it did not kill Thomas
 
         // Developer Tray keepsakes, only when asked for and only when a drawing happened. Decoding the
         // steps is model work, so it gets its own lane turn; rendering the sheet/video is cheap and

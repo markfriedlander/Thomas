@@ -888,6 +888,10 @@ struct ModelLicenseSheet: View {
     /// (independent review, 2026-11-15: going "home" left the privacy popover open, and an audit read it as
     /// the capture screen).
     var closePopovers = 0
+    /// = tapping the live eye's button (opens its warning, or stops it when it is on).
+    var tapLiveEye = false
+    /// = tapping a button on the live eye's warning: "start" or "cancel".
+    var answerLiveWarning: String?
     /// = tapping the "Preparing for shooting" pill to show its card. `StatusFeedView` mirrors this into
     /// its real `showingPreparation`, exactly as tapping the pill does.
     var tapPreparingPill = false

@@ -320,6 +320,10 @@ extension LocalAPIServer {
         case ("POST", "/capture"):   return await handleCapture(req)
         case ("GET",  "/darkroom"):  return await handleDarkroom()
         case ("POST", "/darkroom"):  return await handleDarkroomAction(req)
+        // ── The live eye: read it, and press its button and its warning's buttons as a finger does. ──
+        case ("GET",  "/live"):      return (200, json(LiveEye.shared.report))
+        case ("POST", "/live"):      return await handleLive(req)
+        case ("POST", "/gpu-fault"): return await handleGPUFault()
         // ── Driving the app the way a human does: configuration + the two gestures. ──
         case ("GET",  "/settings"):        return await handleGetSettings()
         case ("POST", "/settings"):        return await handleSetSettings(req)
@@ -525,10 +529,51 @@ extension LocalAPIServer {
 
     /// GET /darkroom — inspect the queue: how many shots are in the bath, the worker's live count,
     /// and each pending shot (id, status, when it was taken, and the parts of its frozen config).
+    /// POST /live: X-Action: tap (the live eye's button: opens the warning, or stops it when on) |
+    /// start | cancel (the warning's buttons). Human parity: each flips the state a finger flips
+    /// (AntennaUIBridge); the live eye then runs exactly as it does for a person. GET /live reads it.
+    private func handleLive(_ req: ParsedRequest) async -> (Int, String) {
+        let action = (req.headers["x-action"] ?? "").lowercased()
+        let bridge = AntennaUIBridge.shared
+        switch action {
+        case "tap":
+            bridge.tapLiveEye = true
+            return (200, json(["action": "tap", "message": "Tapped the live eye's button."]))
+        case "start", "cancel":
+            bridge.answerLiveWarning = action
+            return (200, json(["action": action, "message": "Tapped \(action == "start" ? "Start" : "Cancel") on the live eye's warning."]))
+        default:
+            return (400, #"{"error":"Pass X-Action: tap | start | cancel"}"#)
+        }
+    }
+
+    /// POST /gpu-fault: make MLX report an error inside the lane (two arrays that cannot be added), the
+    /// same path a GPU failure takes at a wait. Before 2026-12-16 this ended the app (MLX's default
+    /// handler); now `ModelLane.run`'s handler records it (GPUFault) and the app goes on. The instrument
+    /// for that fix: the answer coming back at all is the proof.
+    private func handleGPUFault() async -> (Int, String) {
+        #if targetEnvironment(simulator)
+        return (409, #"{"error":"MLX does not run in the Simulator"}"#)
+        #else
+        let caught = await ModelLane.shared.run("gpu-fault") { () -> Bool in
+            let a = MLXArray(0 ..< 10, [2, 5])
+            let b = MLXArray(0 ..< 15, [3, 5])
+            let c = a + b
+            eval(c)
+            return GPUFault.hasFault
+        }
+        return (200, json(["survived": true, "faultSeenInsideTheOp": caught,
+                           "message": "MLX reported an error inside the lane and Thomas is still running."]))
+        #endif
+    }
+
     private func handleDarkroom() async -> (Int, String) {
         let pending = await DarkRoomStore.shared.pending()
         let developing = await MainActor.run { DarkRoomWorker.shared.developingCount }
         let cooling = await MainActor.run { DarkRoomWorker.shared.isCoolingDown }
+        let (currentID, currentStage) = await MainActor.run {
+            (DarkRoomWorker.shared.currentShotID?.uuidString, DarkRoomWorker.shared.currentStage?.rawValue)
+        }
         let iso = ISO8601DateFormatter()
         let shots: [[String: Any]] = pending.map { r in
             [
@@ -538,13 +583,16 @@ extension LocalAPIServer {
                 "seer":       seerWire(r.config.seer),
                 "drawsThird": r.config.drawsThirdFrame,
                 "layout":     r.config.layout.name,
-                "place":      r.place as Any
+                "place":      r.place as Any,
+                "unfinishedStarts": r.unfinishedStarts as Any
             ]
         }
         return (200, json([
             "pendingCount":    pending.count,
             "developingCount": developing,
             "coolingDown":     cooling,
+            "currentShotID":   currentID as Any,
+            "currentStage":    currentStage as Any,
             // Every pill on the camera screen right now, as a person sees them (the status area).
             "pills": StatusFeed.shared.messages.map { ["kind": "\($0.kind)", "icon": $0.icon ?? "", "text": $0.text, "spinner": $0.showsSpinner] },
             "shots":           shots
@@ -560,6 +608,7 @@ extension LocalAPIServer {
     ///   X-Action: purge    — Purge All (permanent; reconciles the "Developing N" pill via the worker)
     ///   X-Action: remove   — swipe-to-delete one or more; `X-Ids:` comma-separated shot UUIDs (from GET /darkroom)
     ///   X-Action: reorder  — drag-to-reorder; `X-Order:` the shot UUIDs in the new order
+    ///   X-Action: again    — a stopped shot's Develop button; `X-Ids:` its UUID
     private func handleDarkroomAction(_ req: ParsedRequest) async -> (Int, String) {
         let action = req.headers["x-action"] ?? ""
         func ids(from header: String) -> [UUID] {
@@ -583,6 +632,12 @@ extension LocalAPIServer {
             let removed = await DarkRoomStore.shared.pending().count
             await DarkRoomWorker.shared.purgeAll()
             return (200, json(["action": "purge", "ok": true, "removed": removed]))
+        case "again":
+            guard let id = ids(from: "x-ids").first else {
+                return (400, #"{"error":"X-Ids: the stopped shot's UUID (from GET /darkroom)"}"#)
+            }
+            await MainActor.run { DarkRoomWorker.shared.developAgain(id) }
+            return (200, json(["action": "again", "ok": true, "id": id.uuidString]))
         case "remove":
             let targets = ids(from: "x-ids")
             guard !targets.isEmpty else {
@@ -954,6 +1009,10 @@ extension LocalAPIServer {
                            "preparedForThisBuild": HandPreparation.isPrepared(repo),
                            "build": HandPreparation.currentBuild,
                            "lastSeconds": HandPreparation.lastSeconds(repo) ?? -1,
+                           // Every finished prepared copy Core ML holds for Thomas, and their size: one
+                           // after a preparation, never a pile from earlier builds (reapStalePreparations).
+                           "preparedCopies": e5rtFinishedBundles().count,
+                           "preparedCopiesMB": e5rtFinishedBundles().reduce(0) { $0 + NegativeStore.size(of: $1) } / 1_048_576,
                            "pill": StatusFeed.shared.messages.first { $0.kind == .hand }?.text ?? ""]))
     }
 

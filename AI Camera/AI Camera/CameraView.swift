@@ -98,6 +98,9 @@ struct CameraView: View {
     @State private var showingPreferences = false
     /// The one Dark Room sheet: opened by the Dark Room button, the status pill and the antenna alike.
     @State private var showingDarkRoom = false
+    /// The live eye (LiveEye.swift), and its warning, shown each time it is turned on (Mark, 2026-12-16).
+    @State private var live = LiveEye.shared
+    @State private var showingLiveWarning = false
 #if DEBUG
     /// Lets the antenna drive the Download → license → Accept flow: when it sets a model here, this
     /// screen presents that model's license sheet (see `AntennaUIBridge`). DEBUG-only: the bridge is
@@ -200,6 +203,8 @@ struct CameraView: View {
             // status panel as the "developing" and "thermal" messages.
             VStack {
                 HStack(alignment: .top) {
+                    // Upper left, where the privacy lock was (Mark, 2026-12-16). Not on a Mac yet: see LiveEye.swift.
+                    if !ProcessInfo.processInfo.isiOSAppOnMac { liveEyeButton }
                     StatusFeedView(onOpenDarkRoom: { showingDarkRoom = true })
                     Spacer()
                     darkRoomButton
@@ -207,6 +212,7 @@ struct CameraView: View {
                 }
                 Spacer()
                 // Above the shutter, not at the top: the top row carries the status line.
+                if live.isOn { liveWords }
                 if lens.focusLocked { focusLockBanner }
                 zoomReadout
                 HStack(alignment: .bottom) {
@@ -228,7 +234,16 @@ struct CameraView: View {
             // the wait is announced up front rather than met mid-shot (HandPreparation).
             Task { await HandPreparation.shared.prepareAfterLaunchIfNeeded() }
         }
-        .onDisappear { lens.stop(); place.stop() }
+        .onDisappear { live.stop(); lens.stop(); place.stop() }
+        // The live eye describes the camera screen; leaving it for Preferences or the Dark Room stops it.
+        .onChange(of: showingPreferences) { _, open in if open { live.stop() } }
+        .onChange(of: showingDarkRoom) { _, open in if open { live.stop() } }
+        .alert("Live eye", isPresented: $showingLiveWarning) {
+            Button("Start") { live.start(with: lens) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(Self.liveWarning)
+        }
         .statusBarHidden()
         .macResizablePresentation(isPresented: $showingPreferences) { PreferencesView() }
         .macResizablePresentation(isPresented: $showingDarkRoom) { DarkRoomView() }
@@ -285,6 +300,16 @@ struct CameraView: View {
         .onChange(of: bridge.dismissToCapture) { _, want in
             if want { showingPreferences = false; showingDarkRoom = false; bridge.dismissToCapture = false }
         }
+        // Human-parity: the live eye's button and its warning's two buttons, the same state a finger flips.
+        .onChange(of: bridge.tapLiveEye) { _, want in
+            if want { if live.isOn { live.stop() } else { showingLiveWarning = true }; bridge.tapLiveEye = false }
+        }
+        .onChange(of: bridge.answerLiveWarning) { _, answer in
+            guard let answer else { return }
+            showingLiveWarning = false
+            if answer == "start" { live.start(with: lens) }
+            bridge.answerLiveWarning = nil
+        }
         // Human-parity: the antenna's photos verb taps the Photos glyph — the same `openPhotos()`.
         .onChange(of: bridge.tapPhotos) { _, want in
             if want { openPhotos(); bridge.tapPhotos = false }
@@ -328,6 +353,35 @@ struct CameraView: View {
             // The long-press large view on the BUTTON, where the finger is: on the glyph inside the label it never
             // appeared (held 10 s at the largest text size on the phone, 2026-11-15; last night's review, item 9).
             .accessibilityShowsLargeContentViewer { Label("Dark Room", systemImage: "tray.full") }
+    }
+
+    /// The live eye: Thomas says what he sees, out loud, as you point. A tap while it runs stops it.
+    private var liveEyeButton: some View {
+        Button {
+            if live.isOn { live.stop() } else { showingLiveWarning = true }
+        } label: { cornerGlyph(live.isOn ? "eye.fill" : "eye") }
+            .accessibilityLabel(live.isOn ? "Live eye, on" : "Live eye")
+            .accessibilityHint(live.isOn ? "Stops Thomas describing." : "Thomas describes what the camera sees, out loud, as you point it.")
+            .accessibilityShowsLargeContentViewer { Label("Live eye", systemImage: "eye") }
+    }
+
+    /// Said each time the live eye is turned on (Mark, 2026-12-16: "Thomas is wrong" at times; say so when
+    /// this is activated). Draft wording, for Mark to change.
+    static let liveWarning = "Thomas will say what the camera sees, out loud, as you point it. He is sometimes wrong, and he sounds just as sure when he is. Don't rely on him where a mistake could hurt you, such as crossing a street, reading a medicine label, or finding your way."
+
+    /// The live eye's newest words, above the shutter, large. Hidden from VoiceOver: the spoken voice is
+    /// the channel, and VoiceOver reading the same words would say everything twice.
+    private var liveWords: some View {
+        Text(live.words.isEmpty ? (live.phase == .cooling ? "Cooling down…" : "Looking…") : live.words)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: 600)
+            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+            .padding(.bottom, 14)
+            .accessibilityHidden(true)
+            .animation(.easeOut(duration: 0.2), value: live.words)
     }
 
     private var preferencesButton: some View {

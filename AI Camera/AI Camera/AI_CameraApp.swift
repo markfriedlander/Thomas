@@ -115,6 +115,9 @@
 //   42  MarkdownView (Block-Level Markdown Renderer)
 //   43  GuideReaderView (The Thomas Guide, In-App)
 //
+//  LiveEye.swift
+//   44  The Live Eye (Looking And Speaking As You Point)
+//
 //  Created by Mark Friedlander on 7/14/26.
 //
 
@@ -253,6 +256,8 @@ struct AI_CameraApp: App {
             CameraView()
         }
         .onChange(of: scenePhase) { _, phase in
+            // The live eye stops when Thomas leaves the screen: the camera stops with it.
+            if phase == .background { LiveEye.shared.stop() }
             switch phase {
             case .active:
                 // Keep our shared-model claims alive. The store's 30-day lease reaps an app's

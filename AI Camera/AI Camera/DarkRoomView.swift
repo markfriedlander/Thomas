@@ -311,7 +311,11 @@ struct DarkRoomView: View {
                     Section {
                         ForEach(records) { record in
                             DarkRoomRow(record: record, worker: worker, photo: thumbnails[record.id],
-                                        onWatch: { watching = WatchTarget(id: record.id) })
+                                        onWatch: { watching = WatchTarget(id: record.id) },
+                                        onDevelopAgain: {
+                                            worker.developAgain(record.id)
+                                            Task { try? await Task.sleep(nanoseconds: 300_000_000); await reload() }
+                                        })
                                 .darkRoomRow()
                         }
                         .onDelete { delete($0) }
@@ -579,6 +583,8 @@ private struct DarkRoomRow: View {
     let photo: UIImage?
     /// Opens the Developer Tray for this shot. Offered only on the shot that is developing now.
     let onWatch: () -> Void
+    /// Puts a stopped shot back in the queue. Offered only on a stopped shot.
+    let onDevelopAgain: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -594,7 +600,8 @@ private struct DarkRoomRow: View {
                 }
                 .opacity(0.85)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(record.status == .blocked ? "Needs a model" : "Waiting to develop")
+                .accessibilityLabel(record.status == .blocked ? "Needs a model"
+                                    : record.status == .stopped ? "Stopped" : "Waiting to develop")
             }
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
@@ -604,6 +611,14 @@ private struct DarkRoomRow: View {
                     }
                 }
                 Spacer()
+                if record.status == .stopped {
+                    Button("Develop", action: onDevelopAgain)
+                        .font(.subheadline.weight(.bold))
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .overlay(Capsule().strokeBorder(Safelight.text.opacity(0.8), lineWidth: 0.5))
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Tries developing this shot once more.")
+                }
                 if isDeveloping {
                     Button("Watch", action: onWatch)
                         .font(.subheadline.weight(.bold))
@@ -622,6 +637,7 @@ private struct DarkRoomRow: View {
         if record.status == .blocked {
             return "Needs \(record.blockedModel ?? "a model")"
         }
+        if record.status == .stopped { return "Stopped" }
         guard isDeveloping else { return "Waiting" }
         switch worker.currentStage {
         case .seeing?:  return "The eye is looking"
@@ -633,7 +649,7 @@ private struct DarkRoomRow: View {
     }
 
     private var statusColor: Color {
-        if record.status == .blocked { return .orange }
+        if record.status == .blocked || record.status == .stopped { return .orange }
         return isDeveloping ? Safelight.text : .secondary
     }
 
@@ -643,6 +659,9 @@ private struct DarkRoomRow: View {
                 return Readiness.current.explanation + " It develops on its own once Apple Intelligence is ready."
             }
             return "Download it in the Model Library to continue."
+        }
+        if record.status == .stopped {
+            return "Thomas closed while developing this, so it won't try again on its own. Develop tries once more."
         }
         var parts: [String] = []
         if let place = record.place { parts.append(place) }

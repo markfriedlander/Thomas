@@ -505,10 +505,60 @@ final class Lens: NSObject {
     }
 
     private func apply(captureAngle angle: CGFloat) {
+        apply(frameAngle: angle)   // the live eye's frames turn with the photos
         let angle = macAngle ?? angle
         guard let connection = output.connection(with: .video),
               connection.isVideoRotationAngleSupported(angle) else { return }
         connection.videoRotationAngle = angle
+    }
+
+    private func apply(frameAngle angle: CGFloat) {
+        let angle = macAngle ?? angle
+        guard let connection = frameOutput.connection(with: .video),
+              connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
+    }
+
+    // MARK: - Live frames (the live eye)
+
+    /// A second output on the same session, attached only while the live eye runs (LiveEye.swift): it
+    /// hands over the newest preview frame on request, upright like a photo, so the live eye looks at
+    /// what the viewfinder shows without photographing anything (no shutter sound, nothing saved).
+    private let frameOutput = AVCaptureVideoDataOutput()
+    private let frameTap = LiveFrameTap()
+    private(set) var isTappingFrames = false
+
+    func startFrameTap() {
+        guard configured, !isTappingFrames else { return }
+        frameOutput.alwaysDiscardsLateVideoFrames = true
+        frameOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        session.beginConfiguration()
+        if session.canAddOutput(frameOutput) { session.addOutput(frameOutput) }
+        session.commitConfiguration()
+        isTappingFrames = session.outputs.contains(frameOutput)
+        guard isTappingFrames else { return }
+        frameOutput.setSampleBufferDelegate(frameTap, queue: frameTap.queue)
+        if let c = frameOutput.connection(with: .video), c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false
+            c.isVideoMirrored = false   // like the photo: the world as it is, not a mirror
+        }
+        if let angle = rotation?.videoRotationAngleForHorizonLevelCapture { apply(frameAngle: angle) }
+    }
+
+    func stopFrameTap() {
+        guard isTappingFrames else { return }
+        frameOutput.setSampleBufferDelegate(nil, queue: nil)
+        session.beginConfiguration()
+        session.removeOutput(frameOutput)
+        session.commitConfiguration()
+        isTappingFrames = false
+        frameTap.cancelPending()
+    }
+
+    /// The newest frame from the preview stream, upright; nil when the tap is closed.
+    func liveFrame() async -> CGImage? {
+        guard isTappingFrames else { return nil }
+        return await frameTap.nextFrame()
     }
 
     /// The angle to use on a Mac, or nil everywhere else (iPhone and iPad keep the coordinator's live,
