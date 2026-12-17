@@ -61,6 +61,8 @@ final class LiveEye: NSObject {
     private(set) var lastProblem: String?
     /// Looks that found nothing new, so Thomas said nothing (Mark, 2026-12-16: stay quiet when nothing changed).
     private(set) var quietLooks = 0
+    /// What the last look wrote, spoken or not (for the antenna: a quiet look's words are otherwise invisible).
+    private(set) var lastHeard = ""
 
     /// Speak the words aloud (the default), or only show them (Mark, 2026-12-16: "a silent version where the
     /// words are printed to screen but not said out loud... useful in some environments"). Remembered.
@@ -77,7 +79,8 @@ final class LiveEye: NSObject {
         }
     }
 
-    /// What a look answers when the scene holds nothing new: never shown, never spoken.
+    /// Thomas's own marker for a look whose words match the last spoken ones: never shown, never spoken.
+    /// (The eye is never asked to say it; see `describe`.)
     static let nothingNew = "SAME"
 
     /// The locked first line for a live look (the user's own system prompt follows it, as in a shot).
@@ -110,6 +113,7 @@ final class LiveEye: NSObject {
         lastLookSeconds = nil
         lastProblem = nil
         quietLooks = 0
+        lastHeard = ""
         announcedSlowing = false
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
         UIApplication.shared.isIdleTimerDisabled = true
@@ -214,12 +218,14 @@ final class LiveEye: NSObject {
         }
         let settings = Settings.shared
         let instructions = PromptLayers.compose(layerOne: Self.liveLayerOne, userPrompt: settings.systemPrompt)
-        let ask = lastSaid.isEmpty
-            ? "Describe what you see."
-            : "A moment ago you said: \"\(lastSaid)\" Describe what you see now. If it is the same scene, say only what is new or different, in one short sentence. If nothing important has changed, reply with only the word \(Self.nothingNew)."
+        // Every look is a fresh look. Showing the eye its last words (and asking for "SAME" when nothing had
+        // changed) anchored it: on 2026-12-16, walking through the house, it repeated its first description 17
+        // looks running while the camera moved, so Thomas went quiet for good (measured: GET /live). Apple's eye
+        // also ignored "SAME" on a still scene. So the eye is never told what it said; Thomas compares the new
+        // words with the last spoken ones himself (`saysTheSame`) and stays quiet only when they match.
+        let ask = "Describe what you see."
         // After the first look, hold the words until they are all written, then speak them only if they say
-        // something new: Apple's eye does not reliably answer "SAME" when asked (measured 2026-12-16: a still
-        // countertop got the same three sentences again), so Thomas compares for himself (`saysTheSame`).
+        // something new.
         let holdUntilDone = !lastSaid.isEmpty
         var guardrails = SystemLanguageModel.Guardrails.default
         for attempt in 0..<2 {
@@ -237,11 +243,11 @@ final class LiveEye: NSObject {
                     if Task.isCancelled { return text }
                     text = snapshot.content
                     // Hold back anything that may still turn out to be the "nothing new" answer.
-                    if holdUntilDone || Self.mayBeNothingNew(text) { continue }
+                    if holdUntilDone { continue }
                     words = text
                     spokenUpTo = speakFinishedSentences(of: text, from: spokenUpTo)
                 }
-                if Self.isNothingNew(text) { return text }
+                lastHeard = text
                 if holdUntilDone && Self.saysTheSame(text, as: lastSaid) { return Self.nothingNew }
                 words = text
                 speak(String(Array(text)[min(spokenUpTo, text.count)...]))
@@ -300,12 +306,6 @@ final class LiveEye: NSObject {
         return Double(a.intersection(b).count) / Double(a.union(b).count) >= 0.6
     }
 
-    /// Still streaming and could yet be "nothing new" ("S", "SA", "SAM"...).
-    static func mayBeNothingNew(_ text: String) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).uppercased()
-        return t.isEmpty || nothingNew.hasPrefix(t)
-    }
-
     // MARK: The voice
 
     private func speak(_ text: String) {
@@ -338,7 +338,7 @@ final class LiveEye: NSObject {
     /// The antenna's reading of the live eye (`GET /live`).
     var report: [String: Any] {
         ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks, "quietLooks": quietLooks, "speaks": speaks,
-         "lastLookSeconds": lastLookSeconds as Any, "lastProblem": lastProblem as Any,
+         "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "lastProblem": lastProblem as Any,
          "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false]
     }
     #endif
