@@ -29,8 +29,6 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		85F3B6393007128400DA91ED /* AI Camera */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = "AI Camera";
 			sourceTree = "<group>";
 		};
@@ -39,11 +37,9 @@
 /* Begin PBXFrameworksBuildPhase section */
 		0551EB6A18307315AD40E856 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
 			files = (
 				326643D2A3DD371AD5A06424 /* Foundation.framework in Frameworks */,
 			);
-			runOnlyForDeploymentPostprocessing = 0;
 		};
 		85F3B6343007128400DA91ED /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -101,7 +97,6 @@
 			children = (
 				DCAB9937E37EED8AC485C735 /* ThomasAuditTests.swift */,
 			);
-			name = ThomasUITests;
 			path = ThomasUITests;
 			sourceTree = "<group>";
 		};
@@ -118,8 +113,6 @@
 			);
 			buildRules = (
 			);
-			dependencies = (
-			);
 			name = ThomasUITests;
 			productName = ThomasUITests;
 			productReference = 58EB63A24394F06234637DA4 /* ThomasUITests.xctest */;
@@ -134,8 +127,6 @@
 				85F3B6353007128400DA91ED /* Resources */,
 			);
 			buildRules = (
-			);
-			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
 				85F3B6393007128400DA91ED /* AI Camera */,
@@ -204,10 +195,8 @@
 		};
 		DDCA1670ED375015882AEAE3 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
 			files = (
 			);
-			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
@@ -219,16 +208,14 @@
 		};
 		8E808581A73A0C1691343E25 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
 			files = (
 				5EB5188B8274942B72C9ED66 /* ThomasAuditTests.swift in Sources */,
 			);
-			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		66AB779479ACC3D0DC46E86F /* Debug */ = {
+		66AB779479ACC3D0DC46E86F /* Debug configuration for PBXNativeTarget "ThomasUITests" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
@@ -244,7 +231,7 @@
 			};
 			name = Debug;
 		};
-		85F3B6403007128B00DA91ED /* Debug */ = {
+		85F3B6403007128B00DA91ED /* Debug configuration for PBXProject "AI Camera" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -308,7 +295,7 @@
 			};
 			name = Debug;
 		};
-		85F3B6413007128B00DA91ED /* Release */ = {
+		85F3B6413007128B00DA91ED /* Release configuration for PBXProject "AI Camera" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -365,7 +352,7 @@
 			};
 			name = Release;
 		};
-		85F3B6433007128B00DA91ED /* Debug */ = {
+		85F3B6433007128B00DA91ED /* Debug configuration for PBXNativeTarget "AI Camera" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -403,7 +390,7 @@
 			};
 			name = Debug;
 		};
-		85F3B6443007128B00DA91ED /* Release */ = {
+		85F3B6443007128B00DA91ED /* Release configuration for PBXNativeTarget "AI Camera" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -441,7 +428,7 @@
 			};
 			name = Release;
 		};
-		F69614A62303F9197184824E /* Release */ = {
+		F69614A62303F9197184824E /* Release configuration for PBXNativeTarget "ThomasUITests" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
@@ -464,25 +451,24 @@
 		198F5E9F48B57D653394EE6E /* Build configuration list for PBXNativeTarget "ThomasUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				F69614A62303F9197184824E /* Release */,
-				66AB779479ACC3D0DC46E86F /* Debug */,
+				F69614A62303F9197184824E /* Release configuration for PBXNativeTarget "ThomasUITests" */,
+				66AB779479ACC3D0DC46E86F /* Debug configuration for PBXNativeTarget "ThomasUITests" */,
 			);
-			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 		85F3B6323007128400DA91ED /* Build configuration list for PBXProject "AI Camera" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				85F3B6403007128B00DA91ED /* Debug */,
-				85F3B6413007128B00DA91ED /* Release */,
+				85F3B6403007128B00DA91ED /* Debug configuration for PBXProject "AI Camera" */,
+				85F3B6413007128B00DA91ED /* Release configuration for PBXProject "AI Camera" */,
 			);
 			defaultConfigurationName = Release;
 		};
 		85F3B6423007128B00DA91ED /* Build configuration list for PBXNativeTarget "AI Camera" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				85F3B6433007128B00DA91ED /* Debug */,
-				85F3B6443007128B00DA91ED /* Release */,
+				85F3B6433007128B00DA91ED /* Debug configuration for PBXNativeTarget "AI Camera" */,
+				85F3B6443007128B00DA91ED /* Release configuration for PBXNativeTarget "AI Camera" */,
 			);
 			defaultConfigurationName = Release;
 		};
