@@ -45,11 +45,11 @@ nonisolated struct StatusMessage: Identifiable, Equatable {
     /// 2026-07-21): a single pill speaks for the whole condition of the dark room, in five states —
     /// cooling down, paused, developing N, N blocked, or (nothing to report) gone. The worker decides
     /// which by precedence; see `DarkRoomWorker.syncStatusFeed`.
-    enum Kind: Int, CaseIterable { case darkRoom = 1, hand = 2 }
+    enum Kind: Int, CaseIterable { case darkRoom = 1, hand = 2, nudge = 3 }
 
     /// What a tap does. An enum, not a closure, so the message stays a value; the renderer maps
     /// each case to a behavior (open the Dark Room, or explain the preparation).
-    enum Tap: Equatable { case openDarkRoom, explainPreparation }
+    enum Tap: Equatable { case openDarkRoom, explainPreparation, openHandSetup }
 
     let kind: Kind
     /// An SF Symbol name, or `nil` when a spinner stands in for the icon.
@@ -180,6 +180,8 @@ struct StatusFeedView: View {
     /// Opens the Dark Room. The camera screen owns the one Dark Room sheet, so the pill, the camera's
     /// Dark Room button and the antenna all open the same screen (2026-11-13, when the button arrived).
     let onOpenDarkRoom: () -> Void
+    /// Opens the hand's setup (the one-time nudge, GettingStarted.swift). The camera screen owns that sheet.
+    var onSetUpHand: () -> Void = {}
 
     @State private var feed = StatusFeed.shared
     @State private var showingPreparation = false
@@ -234,6 +236,11 @@ struct StatusFeedView: View {
                         .environment(\.colorScheme, .dark)
                         .presentationBackground(Color(white: 0.11))
                 }
+        case .openHandSetup:
+            Button { feed.clear(.nudge); onSetUpHand() } label: { capsuleBody(message) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the hand's setup.")
+                .accessibilityShowsLargeContentViewer { Label(message.text, systemImage: "paintbrush.pointed") }
         case .none:
             capsuleBody(message)
         }

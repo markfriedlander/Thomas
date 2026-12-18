@@ -1101,6 +1101,7 @@ final class DarkRoomWorker {
         #endif
         arrivals += 1
         ReviewAsk.shotDeveloped()   // counts toward asking for a rating (CameraView, ReviewAsk)
+        GettingStarted.shotDeveloped()   // the one-time "Thomas can also draw" nudge, if no hand yet
         currentShotID = nil; currentStage = nil
         return true
     }

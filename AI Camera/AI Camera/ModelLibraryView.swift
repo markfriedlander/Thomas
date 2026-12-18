@@ -905,6 +905,10 @@ struct ModelLicenseSheet: View {
     /// = tapping "About Thomas" in Preferences. `PreferencesView` pushes `AboutView` onto its own nav
     /// stack, the same push the row does. Cleared when the About screen is popped.
     var tapAbout = false
+    /// Getting started (GettingStarted.swift): open the welcome, open the hand's setup, tap its Download.
+    var tapWelcome = false
+    var tapHandSetup = false
+    var tapHandDownload = false
     /// = tapping "The Thomas Guide" in Preferences (or a "?" card's "More in the guide" with a section).
     var tapGuide = false
     var guideSection: String? = nil

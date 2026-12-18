@@ -693,6 +693,15 @@ struct PreferencesView: View {
                         doorRow(title: "The Thomas Guide", subtitle: "How everything works, in plain words, with search")
                     }
                     .buttonStyle(.plain)
+                    // The way back to the hand's setup for anyone who skipped it (Mark, 2026-12-16), until a
+                    // hand is installed. The same steps the welcome and the nudge open.
+                    if !GettingStarted.anyHandInstalled {
+                        Divider().overlay(Color.white.opacity(0.12))
+                        NavigationLink { HandSetupView() } label: {
+                            doorRow(title: "Set up the hand", subtitle: "Download a hand, and Thomas draws the third frame")
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 Text("Tap a frame or a row to change how that part of a shot is made.")
                     .font(.footnote).foregroundStyle(.secondary)

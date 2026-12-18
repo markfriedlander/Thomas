@@ -117,6 +117,8 @@
 //
 //  LiveEye.swift
 //   44  The Live Eye (Looking And Speaking As You Point)
+//  GettingStarted.swift
+//   45  Getting Started (Welcome, Setting Up The Hand, The Nudge)
 //
 //  Created by Mark Friedlander on 7/14/26.
 //

@@ -102,6 +102,10 @@ struct CameraView: View {
     /// The live eye (LiveEye.swift), and its warning, shown each time it is turned on (Mark, 2026-12-16).
     @State private var live = LiveEye.shared
     @State private var showingLiveWarning = false
+    /// Getting started (GettingStarted.swift): the first-launch welcome, and the hand's setup on its own
+    /// (from the one-time nudge).
+    @State private var showingWelcome = false
+    @State private var showingHandSetup = false
 #if DEBUG
     /// Lets the antenna drive the Download → license → Accept flow: when it sets a model here, this
     /// screen presents that model's license sheet (see `AntennaUIBridge`). DEBUG-only: the bridge is
@@ -209,7 +213,8 @@ struct CameraView: View {
                     // yet: see LiveEye.swift.
                     VStack(alignment: .leading, spacing: 6) {
                         if !ProcessInfo.processInfo.isiOSAppOnMac { liveEyeButton }
-                        StatusFeedView(onOpenDarkRoom: { showingDarkRoom = true })
+                        StatusFeedView(onOpenDarkRoom: { showingDarkRoom = true },
+                                       onSetUpHand: { showingHandSetup = true })
                     }
                     Spacer()
                     darkRoomButton
@@ -243,6 +248,16 @@ struct CameraView: View {
         // The live eye describes the camera screen; leaving it for Preferences or the Dark Room stops it.
         .onChange(of: showingPreferences) { _, open in if open { live.stop() } }
         .onChange(of: showingDarkRoom) { _, open in if open { live.stop() } }
+        .onChange(of: showingWelcome) { _, open in if open { live.stop() } }
+        .onChange(of: showingHandSetup) { _, open in if open { live.stop() } }
+        // First launch (or the first since this arrived, for someone with no hand yet): the welcome.
+        .onAppear { if GettingStarted.shouldWelcome { showingWelcome = true } }
+        .macResizablePresentation(isPresented: $showingWelcome) {
+            WelcomeView(onClose: { showingWelcome = false })
+        }
+        .macResizablePresentation(isPresented: $showingHandSetup) {
+            NavigationStack { HandSetupView(onClose: { showingHandSetup = false }) }
+        }
         .alert(Self.spokenLive(" eye"), isPresented: $showingLiveWarning) {
             Button("Start") { live.start(with: lens) }
             Button("Cancel", role: .cancel) {}
@@ -321,6 +336,13 @@ struct CameraView: View {
             showingLiveWarning = false
             if answer == "start" { live.start(with: lens) }
             bridge.answerLiveWarning = nil
+        }
+        // Human-parity: the getting-started screens, opened through the same state the welcome and the nudge use.
+        .onChange(of: bridge.tapWelcome) { _, want in
+            if want { showingWelcome = true; bridge.tapWelcome = false }
+        }
+        .onChange(of: bridge.tapHandSetup) { _, want in
+            if want { showingHandSetup = true; bridge.tapHandSetup = false }
         }
         // Human-parity: the antenna's photos verb taps the Photos glyph — the same `openPhotos()`.
         .onChange(of: bridge.tapPhotos) { _, want in

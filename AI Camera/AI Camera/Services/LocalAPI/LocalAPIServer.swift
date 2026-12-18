@@ -322,6 +322,8 @@ extension LocalAPIServer {
         case ("POST", "/darkroom"):  return await handleDarkroomAction(req)
         // ── The live eye: read it, and press its button and its warning's buttons as a finger does. ──
         case ("GET",  "/live"):      return (200, json(LiveEye.shared.report))
+        case ("GET",  "/getting-started"): return (200, json(GettingStarted.report))
+        case ("POST", "/getting-started"): return handleGettingStarted(req)
         case ("POST", "/live"):      return await handleLive(req)
         case ("POST", "/gpu-fault"): return await handleGPUFault()
         // ── Driving the app the way a human does: configuration + the two gestures. ──
@@ -532,6 +534,26 @@ extension LocalAPIServer {
     /// POST /live: X-Action: tap (the live eye's button: opens the warning, or stops it when on) |
     /// start | cancel (the warning's buttons) | speaker (the speaker switch beside the words). Human parity: each flips the state a finger flips
     /// (AntennaUIBridge); the live eye then runs exactly as it does for a person. GET /live reads it.
+    /// Getting started (GettingStarted.swift). X-Action: reset (forget the welcome and the nudge, as a fresh
+    /// install would) | nudge (show the one-time nudge now, as the first developed shot would) | download (tap
+    /// Download on the open hand setup, which shows the license; then POST /license accept).
+    private func handleGettingStarted(_ req: ParsedRequest) -> (Int, String) {
+        switch req.headers["x-action"] ?? "" {
+        case "reset":
+            GettingStarted.reset()
+            return (200, json(["action": "reset", "message": "Forgot the welcome and the nudge."]))
+        case "nudge":
+            GettingStarted.shotDeveloped()
+            return (200, json(["action": "nudge", "shown": GettingStarted.nudgeShown,
+                               "message": "Asked for the nudge as a developed shot would (it shows only once, and only with no hand)."]))
+        case "download":
+            AntennaUIBridge.shared.tapHandDownload = true
+            return (200, json(["action": "download", "message": "Tapped Download on the hand's setup: its license is showing."]))
+        default:
+            return (400, #"{"error":"Pass X-Action: reset | nudge | download"}"#)
+        }
+    }
+
     private func handleLive(_ req: ParsedRequest) async -> (Int, String) {
         let action = (req.headers["x-action"] ?? "").lowercased()
         let bridge = AntennaUIBridge.shared
@@ -1297,12 +1319,18 @@ extension LocalAPIServer {
             return (200, json(["screen": "guide", "opened": true, "section": req.headers["x-section"] ?? "",
                                "query": req.headers["x-query"] ?? "",
                                "message": "Opened Preferences and the Thomas Guide, the way tapping its row does."]))
+        case "welcome":
+            bridge.tapWelcome = true
+            return (200, json(["screen": "welcome", "opened": true, "message": "Opened the welcome, as on first launch."]))
+        case "handsetup":
+            bridge.tapHandSetup = true
+            return (200, json(["screen": "handsetup", "opened": true, "message": "Opened the hand's setup, as the nudge does."]))
         case "about":
             bridge.tapAbout = true
             return (200, json(["screen": "about", "opened": true,
                                "message": "Opened Preferences and pushed the About screen, the way tapping About Thomas does. Screenshot with devicectl."]))
         default:
-            return (400, #"{"error":"Pass X-Screen: preferences | darkroom | modellibrary | capture | preparing | photos | about | guide"}"#)
+            return (400, #"{"error":"Pass X-Screen: preferences | darkroom | modellibrary | capture | preparing | photos | about | guide | welcome | handsetup"}"#)
         }
     }
 
