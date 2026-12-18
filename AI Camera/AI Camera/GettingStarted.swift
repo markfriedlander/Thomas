@@ -154,6 +154,9 @@ struct WelcomeView: View {
         }
         .preferredColorScheme(.dark)
         .tint(.white)
+        // Closed only by its two buttons, never by a stray swipe: on a fresh install it once vanished unseen
+        // and counted as seen (simulator, 2026-12-17).
+        .interactiveDismissDisabled()
         .onAppear { GettingStarted.markWelcomeSeen() }
     }
 
@@ -253,6 +256,9 @@ struct HandSetupView: View {
     @State private var prep = HandPreparation.shared
     @State private var settings = Settings.shared
     @State private var showingLicense = false
+    /// Accepted, and the download hasn't reported in yet (it first fetches the file list, a few seconds). Without
+    /// this the first step and its Download button stayed up meanwhile, inviting a second tap (simulator, 2026-12-17).
+    @State private var starting = false
     #if DEBUG
     @State private var bridge = AntennaUIBridge.shared
     #endif
@@ -267,7 +273,10 @@ struct HandSetupView: View {
     private var installed: Bool { (catalog.model(id: hand.id)?.isDownloaded ?? false) || hand.isInstalled }
 
     private var step: Step {
-        if !installed { return download?.isDownloading == true ? .downloading : .hand }
+        if !installed {
+            if download?.isDownloading == true { return .downloading }
+            return starting && download?.error == nil ? .downloading : .hand
+        }
         if prep.isPreparing && prep.repoID == hand.id { return .preparing }
         return .ready
     }
@@ -363,7 +372,7 @@ struct HandSetupView: View {
                 .accessibilityValue("\(Int(progress * 100)) percent")
             // The percentage once: the downloader's own message already says "Downloading 6%..." (Mark,
             // 2026-12-17: "that percentage is duplicated"), so it shows only when the message doesn't.
-            let message = download?.message ?? ""
+            let message = download?.isDownloading == true ? (download?.message ?? "") : "Starting…"
             HStack {
                 Text(message).font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
@@ -375,7 +384,7 @@ struct HandSetupView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button { close() } label: { Text("Keep shooting").primaryButton() }
                 .buttonStyle(.plain)
-            Button("Cancel the download") { MLXModelDownloader.shared.cancelDownload(modelID: hand.id) }
+            Button("Cancel the download") { starting = false; MLXModelDownloader.shared.cancelDownload(modelID: hand.id) }
                 .font(.subheadline)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
@@ -432,6 +441,7 @@ struct HandSetupView: View {
     /// The license was accepted: choose this hand, turn drawing on (shots draw once it's ready; until then
     /// they develop with words, as before), and start the download on the Model Library's own path.
     private func begin() {
+        starting = true
         turnOnDrawing()
         startModelDownload(hand)
     }

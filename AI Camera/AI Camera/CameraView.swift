@@ -238,6 +238,13 @@ struct CameraView: View {
             .padding(.bottom, 28)
         }
         .task {
+            // First launch: the welcome first, then the camera and location questions once it closes. Started
+            // together, the two system questions covered the welcome the moment it appeared (simulator, fresh
+            // install, 2026-12-17).
+            if GettingStarted.shouldWelcome {
+                showingWelcome = true
+                while showingWelcome { try? await Task.sleep(for: .milliseconds(200)) }
+            }
             await lens.start()
             place.start()
             // After an install or update, prepare the Core ML hand once the camera has settled, so
@@ -250,8 +257,6 @@ struct CameraView: View {
         .onChange(of: showingDarkRoom) { _, open in if open { live.stop() } }
         .onChange(of: showingWelcome) { _, open in if open { live.stop() } }
         .onChange(of: showingHandSetup) { _, open in if open { live.stop() } }
-        // First launch (or the first since this arrived, for someone with no hand yet): the welcome.
-        .onAppear { if GettingStarted.shouldWelcome { showingWelcome = true } }
         .macResizablePresentation(isPresented: $showingWelcome) {
             WelcomeView(onClose: { showingWelcome = false })
         }
