@@ -133,6 +133,7 @@ final class LiveEye: NSObject {
         try? audio.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? audio.setActive(true)
         lens.startFrameTap()
+        DarkRoomWorker.shared.holdForLive(true)   // live and developing take turns (DarkRoomWorker.heldForLive)
         loop = Task { await run() }
     }
 
@@ -147,6 +148,7 @@ final class LiveEye: NSObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         phase = .off
         words = ""
+        DarkRoomWorker.shared.holdForLive(false)   // develop what waited
     }
 
     // MARK: The loop

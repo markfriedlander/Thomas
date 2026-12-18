@@ -532,6 +532,18 @@ final class DarkRoomWorker {
     /// and persists across foregrounds until the user resumes. Mirrors into the pill (state 4).
     private(set) var isPaused = false { didSet { syncStatusFeed() } }
 
+    /// True while the live eye is on (Mark, 2026-12-17: live and shots take turns, "managing our resources and
+    /// still giving options"). The shutter still takes the photograph and it joins the queue, but nothing starts
+    /// developing until live is off. It works exactly as the user's pause does: the shot already developing
+    /// finishes (stopping it mid-way would throw its finished work away), nothing new starts. Set by `LiveEye`.
+    private(set) var heldForLive = false { didSet { syncStatusFeed() } }
+
+    func holdForLive(_ hold: Bool) {
+        guard hold != heldForLive else { return }
+        heldForLive = hold
+        if !hold { kick() }   // live is off: develop what waited
+    }
+
     /// True while the next shot waits for the model lane to start it (behind a preparation, say), so the
     /// pill says "Waiting", not "Developing" (review round 2: two spinners claimed parallel work).
     private(set) var waitingForLane = false { didSet { syncStatusFeed() } }
@@ -597,6 +609,10 @@ final class DarkRoomWorker {
             StatusFeed.shared.publish(preparationSaysIt ? .waitingToDevelop(count: max(1, developingCount)) : .cooling)
         } else if isPaused && (developingCount > 0 || blockedCount > 0) {
             StatusFeed.shared.publish(.paused)
+        } else if heldForLive && developingCount > 0 && !running {
+            // Shots taken during live, waiting for it to end (while the one already developing finishes,
+            // the pill still says Developing).
+            StatusFeed.shared.publish(.waitingForLive(count: developingCount))
         } else if developingCount > 0 && waitingForLane {
             // The shot is next, but the lane is busy (a preparation, say): waiting, not developing.
             StatusFeed.shared.publish(.waitingToDevelop(count: developingCount))
@@ -651,7 +667,7 @@ final class DarkRoomWorker {
         }
         suspended = false            // a foreground kick clears any background suspend
         refreshCounts()              // keep the counts honest even if we don't start below
-        guard !isPaused else { return }
+        guard !isPaused, !heldForLive else { syncStatusFeed(); return }
         dirty = true
         guard !running else { return }
         running = true
@@ -777,11 +793,16 @@ final class DarkRoomWorker {
         // Note: the counts are NOT reset here. The loop's last pass sets them to the true store
         // depth (0 developing when drained, but blockedCount stays > 0 if shots are held), so the
         // "N blocked" pill survives the loop exiting. Only the transient develop state is cleared.
-        defer { running = false; isCoolingDown = false; waitingForLane = false; currentShotID = nil; currentStage = nil }
+        defer {
+            running = false; isCoolingDown = false; waitingForLane = false; currentShotID = nil; currentStage = nil
+            // Stopped for live with shots still waiting: count them now, so the pill's number is what is left
+            // (it said "2 shots develop after live" with one left, 2026-12-17).
+            if heldForLive { refreshCounts() }
+        }
         _ = await DarkRoomStore.shared.rescueOrphans(config: ShotConfig.capture())
-        while dirty && !suspended && !isPaused {
+        while dirty && !suspended && !isPaused && !heldForLive {
             dirty = false
-            while !suspended && !isPaused {
+            while !suspended && !isPaused && !heldForLive {
                 // Reconcile against what's installed right now: block shots whose model is gone,
                 // unblock ones whose model is back. Then develop the first that's ready.
                 let all = await DarkRoomStore.shared.pending()

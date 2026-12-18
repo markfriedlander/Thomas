@@ -617,6 +617,7 @@ extension LocalAPIServer {
             "pendingCount":    pending.count,
             "developingCount": developing,
             "coolingDown":     cooling,
+            "heldForLive":     DarkRoomWorker.shared.heldForLive,
             "currentShotID":   currentID as Any,
             "currentStage":    currentStage as Any,
             // Every pill on the camera screen right now, as a person sees them (the status area).

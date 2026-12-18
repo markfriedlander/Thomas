@@ -119,7 +119,7 @@ The upper-left panel shows only what is true right now, and is empty most of the
 | **Flask · Mixing the developer…** | The drawing model is loading before its first step. | The Dark Room |
 | **Thermometer · Cooling down…** | The device is hot, so developing is holding until it cools. | The Dark Room |
 | **Pause · Paused** | You paused the Dark Room. | The Dark Room |
-| **Warning triangle · 1 needs a model** | A shot is waiting for a model that is not downloaded. | The Dark Room |
+| **Warning triangle · 1 shot waits for a model** | A shot is waiting for an eye or hand that is not downloaded (on a new phone, your settings come back but the models do not). | The Dark Room |
 | **Can't save to Photos** | Thomas is not allowed to add pictures to Photos, so shots are waiting. | The Dark Room |
 | **Couldn't keep that shot** | A press could not be stored (an empty frame, or no room). Shown for a few seconds. | The Dark Room |
 | **Preparing for shooting · 0:42** | The SD-2.1 hand is being prepared for this device's Neural Engine. | The preparation card |

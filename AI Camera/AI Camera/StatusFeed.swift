@@ -124,12 +124,23 @@ nonisolated struct StatusMessage: Identifiable, Equatable {
         StatusMessage(kind: .darkRoom,
                       icon: "exclamationmark.triangle.fill",
                       // Not "blocked": that is also the word for Apple's safety filter (review, 2026-11-14).
-                      text: count == 1 ? "1 needs a model" : "\(count) need a model",
+                      // Says what the number counts (Mark, 2026-12-17: "I'm also not sure what one means in that
+                      // context").
+                      text: count == 1 ? "1 shot waits for a model" : "\(count) shots wait for a model",
                       tap: .openDarkRoom)
     }
 
     /// State 4 — paused: the user paused the queue while shots are waiting, so nothing develops on
     /// purpose. Ranks above developing/blocked (it is why they aren't moving), below cooling.
+    /// State 4b - waiting for live: shots taken while the live eye is on develop when it goes off (Mark,
+    /// 2026-12-17). The hourglass, not pause: nobody paused anything, it's waiting its turn.
+    static func waitingForLive(count: Int) -> StatusMessage {
+        StatusMessage(kind: .darkRoom,
+                      icon: "hourglass",
+                      text: count == 1 ? "1 shot develops after live" : "\(count) shots develop after live",
+                      tap: .openDarkRoom)
+    }
+
     static let paused = StatusMessage(kind: .darkRoom,
                                       icon: "pause.fill",
                                       text: "Paused",
