@@ -155,16 +155,22 @@ final class ThomasAuditTests: XCTestCase {
         // on the Mac said "Release"). The runner compares this with the build it was asked for and fails a mismatch.
         var outcomes: [Outcome] = []
         // The welcome first, while it can still be reached (see its route).
-        if let welcome = Self.routes.first(where: { $0.tag == "welcome" }), wanted.contains("all") || wanted.contains("welcome") {
+        if let welcome = Self.routes.first(where: { $0.tag == "welcome" }),
+           !(env["THOMAS_SKIP"] ?? "").split(separator: ",").contains("welcome"),
+           wanted.contains("all") || wanted.contains("welcome") {
             let outcome = visit(welcome, skipLastTap: false, misspell: false, deadLastTap: nil, settle: settle)
             outcomes.append(outcome)
             try attachJSON(outcome.row, named: "summary-welcome.json")
+            Self.progress(outcome.row)
         }
 
         let build = runningBuild(settle: settle)
         try attachJSON(build, named: "build-seen.json")
 
-        let routes = Self.routes.filter { $0.tag != "welcome" && (wanted.contains("all") || wanted.contains($0.tag)) }
+        // Resume (Mark, 2026-12-18): screens already done in an earlier run are skipped (THOMAS_SKIP, set by --resume).
+        let skip = Set((env["THOMAS_SKIP"] ?? "").split(separator: ",").map(String.init))
+        let routes = Self.routes.filter { $0.tag != "welcome" && !skip.contains($0.tag)
+                                          && (wanted.contains("all") || wanted.contains($0.tag)) }
         for route in routes {
             // A tap that lands on ANOTHER app's overlay (Mark's Live Activities, which drop over the top of the screen
             // when a score changes, even in Do Not Disturb) sends Thomas to the background; that screen is redone from
@@ -182,6 +188,7 @@ final class ThomasAuditTests: XCTestCase {
             outcome.interruptions = interruptions
             outcomes.append(outcome)
             try attachJSON(outcome.row, named: "summary-\(route.tag).json")
+            Self.progress(outcome.row)   // the running report: the tool shows this the moment it is printed
         }
         var run: [String: Any] = ["screens": outcomes.map(\.row),
                                   "selfTest": skipLastTap ? "skip-last-tap" : (misspell ? "misspell-last-tap"
@@ -267,6 +274,42 @@ final class ThomasAuditTests: XCTestCase {
                 "evidence": debug ? "the Debug-only \"Antenna (Debug)\" card is in Preferences"
                                   : "no \"Antenna (Debug)\" card in Preferences (it exists only in Debug)",
                 "alerts": scratch.alerts]
+    }
+
+    /// One line of the running report (Mark, 2026-12-18: "we want to be able to adjust midstream"): printed as each screen
+    /// finishes; the tool streams xcodebuild's output and shows these at once, and saves them so a run can be resumed.
+    static func progress(_ row: [String: Any]) {
+        if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]),
+           let line = String(data: data, encoding: .utf8) {
+            print("THOMAS-PROGRESS " + line)
+        }
+    }
+
+    /// What VoiceOver says at each stop of the screen now showing, as text. VoiceOver is always switched off again.
+    @MainActor
+    private func voiceOverWalk() -> [String: Any] {
+        guard #available(iOS 27.0, *) else { return ["error": "XCUIVoiceOverService needs iOS 27"] }
+        let service = XCUIDevice.shared.voiceOverService
+        do {
+            try service.enable()
+            defer { try? service.disable() }
+            RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+            var stops: [[String: Any]] = []
+            let first = try service.currentSpeech().utterance
+            stops.append(["step": 0, "utterance": first])
+            var previous = first
+            for index in 1...60 {
+                let utterance = try service.moveForward().utterance
+                // The end: VoiceOver stays on the last stop and says it again (Mark, 2026-12-18, watching it repeat
+                // the last item many times), or it came round to where it began.
+                if utterance == previous || (utterance == first && index > 1) { break }
+                stops.append(["step": index, "utterance": utterance])
+                previous = utterance
+            }
+            return ["count": stops.count, "stops": stops]
+        } catch {
+            return ["error": "\(error)"]
+        }
     }
 
     /// A fresh install opens on the welcome; a person closes it with Start shooting (which also brings the camera and
@@ -386,6 +429,14 @@ final class ThomasAuditTests: XCTestCase {
             try attachJSON(walk.merging(["screen": route.tag]) { a, _ in a }, named: "walk-\(route.tag).json")
         } catch {
             return fail("audit-failed", "\(error)")
+        }
+        // The spoken script (2026-12-18, from Hal 4's testVoiceOverWalk): with VoiceOver on, step forward from the first
+        // stop and record what VoiceOver says at each, until it comes round to the start (or 60 stops). Read-only:
+        // moving VoiceOver's cursor activates nothing. Asked for with --voiceover (THOMAS_VOICEOVER=1).
+        if ProcessInfo.processInfo.environment["THOMAS_VOICEOVER"] == "1" {
+            let walk = voiceOverWalk()
+            try? attachJSON(walk, named: "voiceover-\(route.tag).json")
+            Self.progress(["screen": route.tag, "voiceover": walk])
         }
         // Still the same screen after the audit? (An audit that moved the screen would have read two screens.)
         out.proofAfterAudit = proofHolds(route, in: app)
