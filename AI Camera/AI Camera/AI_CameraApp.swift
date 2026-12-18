@@ -235,8 +235,10 @@ struct AI_CameraApp: App {
         NotificationCenter.default.addObserver(forName: .mlxModelDidDownload, object: nil, queue: .main) { note in
             guard let id = note.userInfo?["modelID"] as? String else { return }
             Task { @MainActor in
-                guard let model = ModelCatalog.all.first(where: { sharedStoreKey(forRepoID: $0.id) == id || $0.id == id }),
-                      model.engine == .coreML else { return }
+                guard let model = ModelCatalog.all.first(where: { sharedStoreKey(forRepoID: $0.id) == id || $0.id == id })
+                else { return }
+                Settings.shared.handArrived(model.id)   // room for the drawing, if this is the hand drawing waits for
+                guard model.engine == .coreML else { return }
                 await HandPreparation.shared.prepare(model.id, reason: "just downloaded")   // waits for the foreground
             }
         }

@@ -367,6 +367,23 @@ final class Settings {
         layout = Layout.drawingLayout(hasEye: useEye)
     }
 
+    /// Choose this hand and turn drawing on, with a layout that has room for the drawing if the hand can draw
+    /// now. Used by the hand's setup (GettingStarted.swift).
+    func turnOnDrawing(with drawerID: String) {
+        selectedDrawer = drawerID
+        drawsThirdFrame = true
+        if handWillDraw && !layout.usesDrawing { layout = Layout.drawingLayout(hasEye: useEye) }
+    }
+
+    /// A hand has just finished downloading. If it is the selected hand and drawing is on, this is the moment
+    /// drawing became possible, so give the layout room for it. Without this, drawing turned on before the
+    /// download finished (as the hand's setup does) left the words-over-photo layout in place and the first
+    /// shot had no drawing, though the setup had said "Your next shot will be drawn" (Mark's phone, 2026-12-17).
+    func handArrived(_ drawerID: String) {
+        guard drawerID == selectedDrawer, drawsThirdFrame else { return }
+        adoptDrawingLayoutIfNeeded(couldDrawBefore: false)
+    }
+
     private func store(_ value: Any, _ key: String) {
         UserDefaults.standard.set(value, forKey: key)
     }
@@ -664,6 +681,19 @@ struct PreferencesView: View {
     private var frontDoor: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // The way back to the hand's setup for anyone who skipped it (Mark, 2026-12-16), first on the page
+                // until a hand is installed: lower down, among the other doors, it had to be scrolled to (Mark,
+                // 2026-12-17: "it wasn't super obvious"). The same steps the welcome and the nudge open.
+                if !GettingStarted.anyHandInstalled {
+                    PrefCard(padding: false) {
+                        // Closing the setup closes Preferences too: "Start shooting" means the camera (Mark,
+                        // 2026-12-17: it had gone back to Preferences).
+                        NavigationLink { HandSetupView(onClose: { dismiss() }) } label: {
+                            doorRow(title: "Set up the hand", subtitle: "Download a hand, and Thomas draws the third frame of every shot")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 Text(lastShot == nil ? "YOUR NEXT SHOT WILL APPEAR HERE" : "YOUR LAST SHOT")
                     .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(.secondary)
                     .padding(.top, 4)
@@ -693,15 +723,7 @@ struct PreferencesView: View {
                         doorRow(title: "The Thomas Guide", subtitle: "How everything works, in plain words, with search")
                     }
                     .buttonStyle(.plain)
-                    // The way back to the hand's setup for anyone who skipped it (Mark, 2026-12-16), until a
-                    // hand is installed. The same steps the welcome and the nudge open.
-                    if !GettingStarted.anyHandInstalled {
-                        Divider().overlay(Color.white.opacity(0.12))
-                        NavigationLink { HandSetupView() } label: {
-                            doorRow(title: "Set up the hand", subtitle: "Download a hand, and Thomas draws the third frame")
-                        }
-                        .buttonStyle(.plain)
-                    }
+
                 }
                 Text("Tap a frame or a row to change how that part of a shot is made.")
                     .font(.footnote).foregroundStyle(.secondary)

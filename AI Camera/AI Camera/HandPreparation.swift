@@ -310,7 +310,9 @@ struct HandPreparationCard: View {
                 }
             }
             if prep.stageCount > 0 {
-                Text("Step \(prep.stage) of \(prep.stageCount): \(prep.stageName)")
+                // "Stage", not "Step": shown inside the hand's setup, whose own four steps are counted by dots
+                // just above, "Step 2 of 4" read as the setup's step (Mark and Claude, 2026-12-17).
+                Text("Stage \(prep.stage) of \(prep.stageCount): \(prep.stageName)")
                     .font(.caption).foregroundStyle(gray)
             }
             Text(detail).font(.caption2).foregroundStyle(gray)

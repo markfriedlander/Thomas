@@ -738,12 +738,16 @@ struct ModelLicenseSheet: View {
                     }
 
                     VStack(spacing: 12) {
+                        // Its own colors, black on white, not the inherited tint: opened from the hand's setup,
+                        // whose tint is white, it was a blank white bar (Mark, 2026-12-17).
                         Button(action: onAccept) {
                             Text("Accept & Download")
                                 .fontWeight(.semibold)
+                                .foregroundStyle(.black)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(.white)
                         Button(action: onCancel) {
                             Text("Cancel").frame(maxWidth: .infinity)
                         }

@@ -32,6 +32,15 @@ enum GettingStarted {
 
     static var anyHandInstalled: Bool { ModelCatalog.models(for: .drawing).contains { $0.isInstalled } }
 
+    /// The selected eye, when it is a downloaded one that isn't on this device. Settings come back on a new
+    /// phone (iCloud); the models don't, so shots wait on an eye that isn't there (Mark's new phone,
+    /// 2026-12-17: "1 needs a model", with Qwen still selected).
+    static var missingEye: CameraModel? {
+        guard case .mlx(let repo) = Settings.shared.seer, let model = ModelCatalog.model(id: repo),
+              !model.isInstalled else { return nil }
+        return model
+    }
+
     /// Show the welcome? Once, and only to someone without a hand: whoever already has one is past
     /// what it explains (and is marked as having seen it). Includes people updating from 2.0, who
     /// are exactly the ones who got stuck.
@@ -119,6 +128,7 @@ struct WelcomeView: View {
                     if !Readiness.current.isReady {
                         note(Readiness.current.explanation)
                     }
+                    MissingEyeNote()
                     if GettingStarted.underRecommendedMemory {
                         note(GettingStarted.memoryNote)
                     }
@@ -190,6 +200,36 @@ private extension Text {
             .frame(maxWidth: .infinity, minHeight: 50)
             .overlay(Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1))
             .contentShape(Capsule())
+    }
+}
+
+/// The selected eye isn't on this device: say so, and offer Apple's eye, which always is. Shown on the welcome
+/// and the setup's last step; nothing at all when the eye is fine.
+struct MissingEyeNote: View {
+    @State private var settings = Settings.shared
+
+    var body: some View {
+        // Read through `settings.seer` so the note goes away the moment the eye changes.
+        if case .mlx = settings.seer, let eye = GettingStarted.missingEye {
+            VStack(alignment: .leading, spacing: 12) {
+                Label {
+                    Text("Your eye, \(eye.displayName), isn't on this device, so your shots will wait for it. Use Apple's eye, which is built in, or download \(eye.displayName) again in the Model Library.")
+                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "eye.slash")
+                }
+                Button { settings.seer = .apple } label: {
+                    Text("Use Apple's eye").font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 14))
+        }
     }
 }
 
@@ -316,10 +356,15 @@ struct HandSetupView: View {
             let progress = download?.progress ?? 0
             ProgressView(value: progress)
                 .accessibilityValue("\(Int(progress * 100)) percent")
+            // The percentage once: the downloader's own message already says "Downloading 6%..." (Mark,
+            // 2026-12-17: "that percentage is duplicated"), so it shows only when the message doesn't.
+            let message = download?.message ?? ""
             HStack {
-                Text(download?.message ?? "").font(.subheadline).foregroundStyle(.secondary)
+                Text(message).font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Text("\(Int(progress * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                if !message.contains("%") {
+                    Text("\(Int(progress * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
             Text("You can close this and keep shooting. Your shots get their words now; the drawings start once the hand is ready.")
                 .fixedSize(horizontal: false, vertical: true)
@@ -345,12 +390,14 @@ struct HandSetupView: View {
 
     // Step 4: ready, and drawing on.
     private var readyStep: some View {
-        let drawingOn = settings.drawsThirdFrame && settings.selectedDrawer == hand.id
+        // On only if a shot will really draw: the switch, this hand, and a layout with room for a drawing.
+        let drawingOn = settings.drawsThirdFrame && settings.selectedDrawer == hand.id && settings.layout.usesDrawing
         return VStack(alignment: .leading, spacing: 16) {
             Text("Ready").font(.title2.weight(.bold))
             Text(drawingOn ? "The hand is ready and drawing is on. Your next shot will be drawn."
                            : "The hand is ready. Turn drawing on, and your next shot will be drawn.")
                 .fixedSize(horizontal: false, vertical: true)
+            MissingEyeNote()
             if !HandPreparation.isPrepared(hand.id) && !prep.isPreparing {
                 stepLine("hourglass", "Thomas still has to prepare it once, about a minute and a half. He'll do it before the first drawing.")
             }
@@ -385,8 +432,7 @@ struct HandSetupView: View {
     }
 
     private func turnOnDrawing() {
-        settings.selectedDrawer = hand.id
-        settings.drawsThirdFrame = true
+        settings.turnOnDrawing(with: hand.id)
     }
 }
 
