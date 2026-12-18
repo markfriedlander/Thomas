@@ -248,6 +248,13 @@ struct CameraView: View {
         } message: {
             Text(Self.liveWarning)
         }
+        // VoiceOver's "magic tap" (a two-finger double tap anywhere) is the screen's main play/pause: here it
+        // turns the live eye on (through the same warning) or off, so no one has to find the switch first
+        // (VoiceOver pass, 2026-12-17). Not on a Mac, where the live eye isn't offered yet.
+        .accessibilityAction(.magicTap) {
+            guard !ProcessInfo.processInfo.isiOSAppOnMac else { return }
+            if live.isOn { live.stop() } else { showingLiveWarning = true }
+        }
         .statusBarHidden()
         .macResizablePresentation(isPresented: $showingPreferences) { PreferencesView() }
         .macResizablePresentation(isPresented: $showingDarkRoom) { DarkRoomView() }
@@ -388,7 +395,8 @@ struct CameraView: View {
         .accessibilityLabel("Live")
         .accessibilityValue(live.isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
-        .accessibilityHint(live.isOn ? "Stops Thomas describing." : "Thomas describes what the camera sees, as you point it.")
+        .accessibilityHint(live.isOn ? "Stops Thomas describing. A two-finger double tap anywhere also stops him."
+                           : "Thomas describes what the camera sees, as you point it. A two-finger double tap anywhere also starts him.")
         .accessibilityShowsLargeContentViewer { Text(live.isOn ? "Live, on" : "Live, off") }
     }
 
@@ -400,9 +408,10 @@ struct CameraView: View {
     static let liveWarning = "Thomas will say what the camera sees, out loud, as you point it. He is sometimes wrong, and he sounds just as sure when he is. Don't rely on him where a mistake could hurt you, such as crossing a street, reading a medicine label, or finding your way."
 
     /// The live eye's newest words, above the shutter, large, with the speaker switch beside them (Mark,
-    /// 2026-12-16: spoken by default; words only for quiet places, switchable without stopping). While Thomas
-    /// speaks, the words are hidden from VoiceOver (it would say everything twice); with speech off, they are
-    /// VoiceOver's to read.
+    /// 2026-12-16: spoken by default; words only for quiet places, switchable without stopping). VoiceOver can
+    /// always reach them, to hear the last description again (they were hidden while Thomas spoke, which left
+    /// no way back to them: VoiceOver pass, 2026-12-17). They are re-read as they change only with speech off;
+    /// with speech on, Thomas's own voice says them, and VoiceOver repeating them would say everything twice.
     private var liveWords: some View {
         HStack(alignment: .center, spacing: 10) {
             Text(live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words)
@@ -410,8 +419,7 @@ struct CameraView: View {
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .accessibilityHidden(live.speaks)
-                .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityAddTraits(live.speaks ? [] : .updatesFrequently)
                 .animation(.easeOut(duration: 0.2), value: live.words)
             Button { live.speaks.toggle() } label: {
                 Image(systemName: live.speaks ? "speaker.wave.2.fill" : "speaker.slash.fill")

@@ -63,6 +63,8 @@ final class LiveEye: NSObject {
     private(set) var quietLooks = 0
     /// What the last look wrote, spoken or not (for the antenna: a quiet look's words are otherwise invisible).
     private(set) var lastHeard = ""
+    /// Lines handed to VoiceOver to say (words only, with VoiceOver on). For the antenna.
+    private(set) var announced = 0
 
     /// Speak the words aloud (the default), or only show them (Mark, 2026-12-16: "a silent version where the
     /// words are printed to screen but not said out loud... useful in some environments"). Remembered.
@@ -114,6 +116,7 @@ final class LiveEye: NSObject {
         lastProblem = nil
         quietLooks = 0
         lastHeard = ""
+        announced = 0
         announcedSlowing = false
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
         UIApplication.shared.isIdleTimerDisabled = true
@@ -310,7 +313,18 @@ final class LiveEye: NSObject {
 
     private func speak(_ text: String) {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !line.isEmpty, speaks else { return }
+        guard !line.isEmpty else { return }
+        guard speaks else {
+            // Words only, with VoiceOver on: VoiceOver says them (or shows them on a braille display), queued
+            // so one sentence doesn't cut off the last. Without this, a VoiceOver user in words-only mode heard
+            // nothing unless they touched the words (VoiceOver pass, 2026-12-17).
+            if UIAccessibility.isVoiceOverRunning {
+                announced += 1
+                UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
+                    string: line, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+            }
+            return
+        }
         let utterance = AVSpeechUtterance(string: line)
         utterance.prefersAssistiveTechnologySettings = true
         unspoken += 1
@@ -338,7 +352,8 @@ final class LiveEye: NSObject {
     /// The antenna's reading of the live eye (`GET /live`).
     var report: [String: Any] {
         ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks, "quietLooks": quietLooks, "speaks": speaks,
-         "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "lastProblem": lastProblem as Any,
+         "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "announced": announced,
+         "voiceOverRunning": UIAccessibility.isVoiceOverRunning, "lastProblem": lastProblem as Any,
          "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false]
     }
     #endif
