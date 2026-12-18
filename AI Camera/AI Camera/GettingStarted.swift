@@ -113,13 +113,14 @@ struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("THOMAS").font(.largeTitle.weight(.heavy)).tracking(3)
+                            .accessibilityAddTraits(.isHeader)   // VoiceOver users jump by headings
                         Text("A camera whose film is language.").font(.title3).foregroundStyle(.secondary)
                     }
                     Image("WelcomeTriptych")
                         .resizable().scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityLabel("One Thomas shot: a photograph of a sunset over the sea, Thomas's words about it, and the painting he made from those words.")
-                    Text("Every shot makes three frames:").font(.headline)
+                    Text("Every shot makes three frames:").font(.headline).accessibilityAddTraits(.isHeader)
                     VStack(alignment: .leading, spacing: 16) {
                         frameRow(1, "The photograph", "What the lens saw.")
                         frameRow(2, "The words", "What Thomas's eye says it sees. The eye is built in: it works now.")
@@ -337,7 +338,7 @@ struct HandSetupView: View {
     // Step 1: what the hand is, and what downloading it involves.
     private var handStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("The hand").font(.title2.weight(.bold))
+            Text("The hand").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text("Thomas's hand draws a picture from his own words: the third frame of every shot. It's a separate download because it's big.")
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
@@ -366,7 +367,7 @@ struct HandSetupView: View {
     // Step 2: the download, with its real progress.
     private var downloadingStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Downloading").font(.title2.weight(.bold))
+            Text("Downloading").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             let progress = download?.progress ?? 0
             ProgressView(value: progress)
                 .accessibilityValue("\(Int(progress * 100)) percent")
@@ -393,7 +394,7 @@ struct HandSetupView: View {
     // Step 3: the one-time preparation, shown by the same card the Model Library shows.
     private var preparingStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Preparing").font(.title2.weight(.bold))
+            Text("Preparing").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text("Thomas is getting the hand ready for this device's Neural Engine. It happens once.")
                 .fixedSize(horizontal: false, vertical: true)
             HandPreparationCard(repoID: hand.id)
@@ -407,7 +408,7 @@ struct HandSetupView: View {
         // On only if a shot will really draw: the switch, this hand, and a layout with room for a drawing.
         let drawingOn = settings.drawsThirdFrame && settings.selectedDrawer == hand.id && settings.layout.usesDrawing
         return VStack(alignment: .leading, spacing: 16) {
-            Text("Ready").font(.title2.weight(.bold))
+            Text("Ready").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text(drawingOn ? "The hand is ready and drawing is on. Your next shot will be drawn."
                            : "The hand is ready. Turn drawing on, and your next shot will be drawn.")
                 .fixedSize(horizontal: false, vertical: true)
