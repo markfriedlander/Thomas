@@ -2181,6 +2181,7 @@ extension LocalAPIServer {
             return (400, #"{"error":"X-State must be nominal|fair|serious|critical|clear"}"#)
         }
         await ThermalGovernor.shared.setDebugThermalState(injected)
+        ThermalOverride.set(injected)   // the live eye and the Tray read it too
         return (200, json([
             "set":    raw,
             "acting": thermalStateLabel(await ThermalGovernor.shared.snapshot())

@@ -48,6 +48,7 @@
 import Foundation
 #if canImport(Darwin)
 import Darwin
+import Synchronization   // Atomic, for the DEBUG heat override (ThermalOverride)
 import SharedModelStoreKit
 #endif
 
@@ -198,10 +199,27 @@ nonisolated func processAvailableMemoryMB() -> Double {
 /// the thermal state around every draw means the NEXT such crash says whether heat was involved,
 /// instead of leaving us to guess a second time. This is the read-only instrument; a thermal-aware
 /// governor that paces or backs off the draw queue is the intended next step, once we can see this.
-@inline(__always)
 nonisolated func processThermalState() -> ProcessInfo.ThermalState {
-    ProcessInfo.processInfo.thermalState
+    #if DEBUG
+    if let forced = ThermalOverride.state { return forced }
+    #endif
+    return ProcessInfo.processInfo.thermalState
 }
+
+#if DEBUG
+/// DEBUG: the heat Thomas should believe in, forced by the antenna (`POST /thermal`), read by EVERY part that reacts
+/// to heat through `processThermalState()`: the shot pipeline's governor, the live eye's slow-down, the Tray's
+/// "cooling down" pill. Only the governor obeyed it before (2026-12-18), so the live eye's slow-down had never been
+/// seen, and Device Hub (Xcode 27.3) has no device-heat condition to fall back on.
+nonisolated enum ThermalOverride {
+    private static let raw = Atomic<Int>(-1)
+    static var state: ProcessInfo.ThermalState? {
+        let v = raw.load(ordering: .relaxed)
+        return v < 0 ? nil : ProcessInfo.ThermalState(rawValue: v)
+    }
+    static func set(_ state: ProcessInfo.ThermalState?) { raw.store(state?.rawValue ?? -1, ordering: .relaxed) }
+}
+#endif
 
 /// A short label for the thermal state, for logs and the antenna.
 @inline(__always)

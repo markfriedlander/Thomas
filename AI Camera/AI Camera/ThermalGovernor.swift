@@ -47,7 +47,7 @@ actor ThermalGovernor {
         #if DEBUG
         if let injected = debugThermalState { return injected }
         #endif
-        return ProcessInfo.processInfo.thermalState
+        return processThermalState()
     }
 
     #if DEBUG

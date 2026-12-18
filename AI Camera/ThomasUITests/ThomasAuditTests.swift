@@ -70,7 +70,16 @@ final class ThomasAuditTests: XCTestCase {
     /// The screens, each reached the way a person reaches it. Names verified against the source and the walks of
     /// 2026-11-14 night; proofs chosen so none is also true on the screen before (independent plan review).
     static let routes: [Route] = [
+        // The first-launch welcome (2026-12-17). Reachable only on a fresh install, before it is ever closed, so it
+        // is visited FIRST, before the build check (which, like every later screen, closes it with Start shooting,
+        // the way a person does). Run the audit on a freshly installed Thomas to include it.
+        Route(tag: "welcome", taps: [], proof: [.text("Every shot makes three frames:")]),
         Route(tag: "capture", taps: [], proof: [.button("Shutter")], absent: [.anyLabel("dismiss popup")]),
+        // The live eye's warning (2026-12-16), opened by the LIVE switch.
+        Route(tag: "live-warning", taps: [.anyLabel("Live")], proof: [.text("Before you start")]),
+        // The hand's setup, from Preferences' first card (shown while no hand is installed).
+        Route(tag: "handsetup", taps: [.button("Preferences"), .buttonPrefix("Set up the")],
+              proof: [.textPrefix("SETTING UP")]),
         // The "privacy" route (the lock's popover) left with the lock, 2026-12-16.
         Route(tag: "prefs-front", taps: [.button("Preferences")], proof: [.text("YOUR CAMERA, AS IT IS SET NOW")]),
         Route(tag: "prefs-lens", taps: [.button("Preferences"), .buttonPrefix("Lens:")], proof: [.text("FRAME 1 · THE LENS")]),
@@ -144,11 +153,18 @@ final class ThomasAuditTests: XCTestCase {
         // Which build is RUNNING, read from the app itself before any screen is audited (independent tool review,
         // 2026-11-15: xcodebuild's test step had silently installed the Debug build over the App Store one, and a file
         // on the Mac said "Release"). The runner compares this with the build it was asked for and fails a mismatch.
+        var outcomes: [Outcome] = []
+        // The welcome first, while it can still be reached (see its route).
+        if let welcome = Self.routes.first(where: { $0.tag == "welcome" }), wanted.contains("all") || wanted.contains("welcome") {
+            let outcome = visit(welcome, skipLastTap: false, misspell: false, deadLastTap: nil, settle: settle)
+            outcomes.append(outcome)
+            try attachJSON(outcome.row, named: "summary-welcome.json")
+        }
+
         let build = runningBuild(settle: settle)
         try attachJSON(build, named: "build-seen.json")
 
-        let routes = Self.routes.filter { wanted.contains("all") || wanted.contains($0.tag) }
-        var outcomes: [Outcome] = []
+        let routes = Self.routes.filter { $0.tag != "welcome" && (wanted.contains("all") || wanted.contains($0.tag)) }
         for route in routes {
             // A tap that lands on ANOTHER app's overlay (Mark's Live Activities, which drop over the top of the screen
             // when a score changes, even in Do Not Disturb) sends Thomas to the background; that screen is redone from
@@ -220,13 +236,22 @@ final class ThomasAuditTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(settle))
             clear = answerSystemAlerts(into: &scratch, settle: 0)
         }
+        if clear { closeWelcomeIfShowing(app, into: &scratch); clear = answerSystemAlerts(into: &scratch, settle: 2.0) }
         guard clear else {
             attachScreenshot(named: "build-check-BLOCKED.png")
             return ["build": "unknown", "reason": "a system prompt the test has no answer for is up",
                     "alerts": scratch.alerts]
         }
         let gear = Marker.button("Preferences").element(in: app)
-        guard gear.waitForExistence(timeout: 5), gear.isHittable else {
+        // After the welcome closes, the camera and location questions arrive one after the other: keep answering them
+        // while waiting for the camera screen (the first run with the welcome found no gear after 5 s, 2026-12-18).
+        let gearDeadline = Date().addingTimeInterval(20)
+        while !(gear.exists && gear.isHittable) && Date() < gearDeadline {
+            guard answerSystemAlerts(into: &scratch, settle: 0) else { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        guard gear.exists, gear.isHittable else {
+            attachScreenshot(named: "build-check-NO-GEAR.png")
             return ["build": "unknown", "reason": "no Preferences button on screen", "alerts": scratch.alerts]
         }
         gear.tap()
@@ -242,6 +267,19 @@ final class ThomasAuditTests: XCTestCase {
                 "evidence": debug ? "the Debug-only \"Antenna (Debug)\" card is in Preferences"
                                   : "no \"Antenna (Debug)\" card in Preferences (it exists only in Debug)",
                 "alerts": scratch.alerts]
+    }
+
+    /// A fresh install opens on the welcome; a person closes it with Start shooting (which also brings the camera and
+    /// location questions, answered as usual). Recorded as a tap, so a walk says it went through the welcome.
+    @MainActor
+    private func closeWelcomeIfShowing(_ app: XCUIApplication, into out: inout Outcome) {
+        guard Marker.text("Every shot makes three frames:").element(in: app).waitForExistence(timeout: 3) else { return }
+        let start = Marker.button("Start shooting").element(in: app)
+        guard start.waitForExistence(timeout: 3) else { return }
+        if !start.isHittable { _ = scrollUntilHittable(start, in: app, outcome: &out) }
+        start.tap()
+        out.taps.append("button \"Start shooting\" (closing the first-launch welcome)")
+        _ = Marker.button("Shutter").element(in: app).waitForExistence(timeout: 10)
     }
 
     /// One screen, from a fresh launch to its audit. Never throws: every way it can go wrong is an outcome.
@@ -266,6 +304,10 @@ final class ThomasAuditTests: XCTestCase {
         if settle > 0 {
             RunLoop.current.run(until: Date().addingTimeInterval(settle))
             guard answerSystemAlerts(into: &out, settle: 0) else { return fail("blocked", blocked) }
+        }
+        if route.tag != "welcome" {
+            closeWelcomeIfShowing(app, into: &out)
+            guard answerSystemAlerts(into: &out, settle: 2.0) else { return fail("blocked", blocked) }
         }
 
         var taps = route.taps

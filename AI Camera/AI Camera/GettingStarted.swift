@@ -416,6 +416,7 @@ struct HandSetupView: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Step \(position) of \(shownSteps.count)")
+        .accessibilityAddTraits(.isStaticText)   // information, not a control (the audit read it as a tiny button)
     }
 
     // The eye, first, only where Apple's eye can't look (and no downloaded eye is here).

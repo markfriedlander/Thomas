@@ -174,11 +174,15 @@ final class LiveEye: NSObject {
             // Continuous looking warms the phone. Apple's levels: at "serious" reduce work, at "critical" as much
             // as possible. So (Mark, 2026-12-16: "backing off, but still being useful"): at serious, keep looking
             // but rest 15 s between looks, and say so once; only at critical, stop until it cools.
-            let heat = ProcessInfo.processInfo.thermalState
+            let heat = processThermalState()   // the one heat reading (DEBUG: forceable by POST /thermal)
             if heat == .critical {
                 if phase != .cooling {
                     phase = .cooling
                     words = ""
+                    // After cooling, describe the view afresh: the words were cleared, so "the view hasn't moved"
+                    // must not keep Thomas quiet (the warm test, 2026-12-18: the panel stayed empty after cooling).
+                    spokenPrint = nil
+                    lastSaid = ""
                     speak("The phone is too hot. I'll keep looking when it cools.")
                     await waitUntilSpoken()
                 }

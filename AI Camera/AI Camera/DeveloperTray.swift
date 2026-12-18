@@ -1084,7 +1084,7 @@ final class TrayModel {
             // The one wait worth naming, in the pill itself (Mark, 2026-12-18: "make that message just appear in the
             // same pill"): the drawing is done, this step's preview isn't here, and the phone is hot, so the lane holds
             // it until the phone cools. Otherwise the pill reads exactly as it always has.
-            let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+            let hot = processThermalState().rawValue >= ProcessInfo.ThermalState.serious.rawValue
             if drawingDone && hot && previews[k] == nil { return name + " \u{00B7} cooling down" }
             return name
         case .finished: return "The finished drawing"
