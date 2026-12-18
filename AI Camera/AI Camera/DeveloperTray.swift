@@ -1079,7 +1079,14 @@ final class TrayModel {
             return "\u{201C}\(eyeWords[i].bare)\u{201D} \u{00B7} word \(i + 1) of \(eyeWords.count)"
         case .words: return (trace?.wordsFromEye ?? true) ? "What the eye said" : "Your instruction"
         case .mixing: return "Mixing the developer"
-        case .step(let k): return "Step \(k) of \(max(trace?.latents.count ?? 0, trace?.steps ?? 0))"
+        case .step(let k):
+            let name = "Step \(k) of \(max(trace?.latents.count ?? 0, trace?.steps ?? 0))"
+            // The one wait worth naming, in the pill itself (Mark, 2026-12-18: "make that message just appear in the
+            // same pill"): the drawing is done, this step's preview isn't here, and the phone is hot, so the lane holds
+            // it until the phone cools. Otherwise the pill reads exactly as it always has.
+            let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+            if drawingDone && hot && previews[k] == nil { return name + " \u{00B7} cooling down" }
+            return name
         case .finished: return "The finished drawing"
         }
     }
@@ -1123,7 +1130,7 @@ final class TrayModel {
         switch current {
         case .numbers: return comparedSquare.map { "Square \($0 + 1)" } ?? "The numbers"
         case .gaze(let i): return eyeWords.indices.contains(i) ? "\u{201C}\(eyeWords[i].bare)\u{201D}" : "Where it looked"
-        case .step(let k): return "Step \(k)"
+        case .step(let k): return title.hasSuffix("cooling down") ? "Step \(k) \u{00B7} cooling" : "Step \(k)"
         default: return title
         }
     }
