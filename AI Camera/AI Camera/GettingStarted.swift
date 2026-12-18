@@ -158,7 +158,11 @@ struct WelcomeView: View {
         // Closed only by its two buttons, never by a stray swipe: on a fresh install it once vanished unseen
         // and counted as seen (simulator, 2026-12-17).
         .interactiveDismissDisabled()
-        .onAppear { GettingStarted.markWelcomeSeen() }
+        // Seen once it is CLOSED (a button), not the instant it appears: on a simulator's first launch after
+        // starting up, Thomas was launched twice in quick succession, the first launch marked it seen on
+        // appearing, and the second skipped it, so it was never actually seen (2026-12-17, twice). A launch
+        // that ends before it is closed runs no onDisappear, so the welcome comes back next time.
+        .onDisappear { GettingStarted.markWelcomeSeen() }
     }
 
     private func frameRow(_ n: Int, _ title: String, _ text: String) -> some View {
