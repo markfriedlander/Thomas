@@ -319,9 +319,11 @@ final class LiveEye: NSObject {
         text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).uppercased() == nothingNew
     }
 
-    /// Below this average change (0 to 255) the picture counts as the same view. A first guess, to be tuned
-    /// against `lastChange` readings on the phone.
-    static let stillBelow = 8.0
+    /// Below this average change (0 to 255) the picture counts as the same view. Measured 2026-12-17 on Mark's
+    /// walk: phone lying still 1.2 to 3.1; held by hand on one laptop 14 to 25 (Thomas re-described it three
+    /// times at the first guess, 8); turning to something new 28 to 41. Mark chose 20 ("sounds like a reasonable
+    /// number"). Later, maybe a setting (Mark: let people adjust "the sensitivity... to recognize a change").
+    static let stillBelow = 20.0
 
     /// A 16 x 16 gray thumbnail of a frame: enough to tell a moved camera from a still one, too coarse to
     /// notice sensor noise.
