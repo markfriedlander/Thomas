@@ -63,8 +63,13 @@ final class LiveEye: NSObject {
     private(set) var quietLooks = 0
     /// What the last look wrote, spoken or not (for the antenna: a quiet look's words are otherwise invisible).
     private(set) var lastHeard = ""
-    /// Lines handed to VoiceOver to say (words only, with VoiceOver on). For the antenna.
-    private(set) var announced = 0
+    /// How much the picture had changed at the last look, against the frame Thomas last spoke about (the
+    /// average difference of a 16 x 16 gray thumbnail, 0 to 255), and how many looks were skipped because it
+    /// hadn't changed enough. For the antenna, and to tune `stillBelow`.
+    private(set) var lastChange: Double?
+    private(set) var stillSkips = 0
+    /// The thumbnail of the frame Thomas last spoke about (or last found nothing new in).
+    private var spokenPrint: [UInt8]?
 
     /// Speak the words aloud (the default), or only show them (Mark, 2026-12-16: "a silent version where the
     /// words are printed to screen but not said out loud... useful in some environments"). Remembered.
@@ -116,7 +121,9 @@ final class LiveEye: NSObject {
         lastProblem = nil
         quietLooks = 0
         lastHeard = ""
-        announced = 0
+        lastChange = nil
+        stillSkips = 0
+        spokenPrint = nil
         announcedSlowing = false
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
         UIApplication.shared.isIdleTimerDisabled = true
@@ -173,6 +180,21 @@ final class LiveEye: NSObject {
                 continue
             }
             if Task.isCancelled { break }
+            // Has the picture changed since the last thing Thomas said? If not, don't look at all. Comparing
+            // words wasn't enough: a still countertop got "a beige towel on a speckled countertop", then "a
+            // white cord, a brown cloth, and a mottled countertop", and each counted as new (Mark, 2026-12-17,
+            // phone lying still). Not looking also saves the heat of a look.
+            let print = Self.thumbnail(frame)
+            if let spokenPrint {
+                let change = Self.difference(print, spokenPrint)
+                lastChange = change
+                if change < Self.stillBelow {
+                    stillSkips += 1
+                    phase = slowed ? .slowed : .looking
+                    try? await Task.sleep(for: .seconds(slowed ? 15 : 1))
+                    continue
+                }
+            }
             phase = .looking
             let started = Date()
             guard let said = await describe(frame) else {
@@ -189,11 +211,12 @@ final class LiveEye: NSObject {
                 // The scene hasn't changed: say nothing, keep the last words on screen, look again after a
                 // short rest (a still scene needn't be looked at as fast as a moving one).
                 quietLooks += 1
+                spokenPrint = print   // this view is accounted for: wait for the picture to move on from it
                 phase = slowed ? .slowed : .looking
                 try? await Task.sleep(for: .seconds(slowed ? 15 : 1.5))
                 continue
             }
-            if !said.isEmpty { lastSaid = said }
+            if !said.isEmpty { lastSaid = said; spokenPrint = print }
             await waitUntilSpoken()
             if slowed {
                 phase = .slowed
@@ -296,6 +319,38 @@ final class LiveEye: NSObject {
         text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).uppercased() == nothingNew
     }
 
+    /// Below this average change (0 to 255) the picture counts as the same view. A first guess, to be tuned
+    /// against `lastChange` readings on the phone.
+    static let stillBelow = 8.0
+
+    /// A 16 x 16 gray thumbnail of a frame: enough to tell a moved camera from a still one, too coarse to
+    /// notice sensor noise.
+    static func thumbnail(_ image: CGImage) -> [UInt8] {
+        let side = 16
+        var bytes = [UInt8](repeating: 0, count: side * side)
+        bytes.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return bytes
+    }
+
+    /// The average difference between two thumbnails, 0 (identical) to 255, after taking away each one's
+    /// overall brightness: a phone lying still read 5.6 to 7.5 without that (2026-12-17), most likely the room's
+    /// lights flickering or the exposure drifting, so only the picture's arrangement is compared.
+    static func difference(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        guard a.count == b.count, !a.isEmpty else { return .infinity }
+        let n = Double(a.count)
+        let meanA = a.reduce(0.0) { $0 + Double($1) } / n
+        let meanB = b.reduce(0.0) { $0 + Double($1) } / n
+        var total = 0.0
+        for i in a.indices { total += abs((Double(a[i]) - meanA) - (Double(b[i]) - meanB)) }
+        return total / n
+    }
+
     /// Whether a new description says substantially what the last one said: the share of their meaningful
     /// words (three letters or more, not "see"/"the"/"and"...) they have in common, 0.6 or more. Measured on
     /// the phone 2026-12-16: the still countertop's three looks shared almost every such word.
@@ -313,18 +368,9 @@ final class LiveEye: NSObject {
 
     private func speak(_ text: String) {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !line.isEmpty else { return }
-        guard speaks else {
-            // Words only, with VoiceOver on: VoiceOver says them (or shows them on a braille display), queued
-            // so one sentence doesn't cut off the last. Without this, a VoiceOver user in words-only mode heard
-            // nothing unless they touched the words (VoiceOver pass, 2026-12-17).
-            if UIAccessibility.isVoiceOverRunning {
-                announced += 1
-                UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
-                    string: line, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
-            }
-            return
-        }
+        // Speech off means silent, VoiceOver or not (Mark, 2026-12-17, with VoiceOver on: handing the words to
+        // VoiceOver to say made the mute switch look broken). A VoiceOver user can touch the words to hear them.
+        guard !line.isEmpty, speaks else { return }
         let utterance = AVSpeechUtterance(string: line)
         utterance.prefersAssistiveTechnologySettings = true
         unspoken += 1
@@ -352,7 +398,7 @@ final class LiveEye: NSObject {
     /// The antenna's reading of the live eye (`GET /live`).
     var report: [String: Any] {
         ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks, "quietLooks": quietLooks, "speaks": speaks,
-         "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "announced": announced,
+         "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "lastChange": lastChange as Any, "stillSkips": stillSkips,
          "voiceOverRunning": UIAccessibility.isVoiceOverRunning, "lastProblem": lastProblem as Any,
          "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false]
     }

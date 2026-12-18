@@ -21,6 +21,7 @@
 import AVFoundation
 import Photos
 import SwiftUI
+import Accessibility   // the pronunciation attribute for "Live" (spokenLive)
 import UIKit
 
 // ==== LEGO START: 17 Viewfinder ====
@@ -242,7 +243,7 @@ struct CameraView: View {
         // The live eye describes the camera screen; leaving it for Preferences or the Dark Room stops it.
         .onChange(of: showingPreferences) { _, open in if open { live.stop() } }
         .onChange(of: showingDarkRoom) { _, open in if open { live.stop() } }
-        .alert("Live eye", isPresented: $showingLiveWarning) {
+        .alert(Self.spokenLive(" eye"), isPresented: $showingLiveWarning) {
             Button("Start") { live.start(with: lens) }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -392,12 +393,20 @@ struct CameraView: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // as the corner buttons: stops growing here
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Live")
+        .accessibilityLabel(Self.spokenLive(""))
         .accessibilityValue(live.isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
         .accessibilityHint(live.isOn ? "Stops Thomas describing. A two-finger double tap anywhere also stops him."
                            : "Thomas describes what the camera sees, as you point it. A two-finger double tap anywhere also starts him.")
         .accessibilityShowsLargeContentViewer { Text(live.isOn ? "Live, on" : "Live, off") }
+    }
+
+    /// "Live" as VoiceOver should say it: rhymes with "five", not "give" (Mark, 2026-12-17: it read the switch
+    /// as "to be alive"). The pronunciation rides along as IPA; a braille display still shows "Live".
+    static func spokenLive(_ rest: String) -> Text {
+        var word = AttributedString("Live")
+        word.accessibilitySpeechPhoneticNotation = "laɪv"
+        return Text(word + AttributedString(rest))
     }
 
     /// The live switch's red: the Dark Room's safelight family.
@@ -410,8 +419,8 @@ struct CameraView: View {
     /// The live eye's newest words, above the shutter, large, with the speaker switch beside them (Mark,
     /// 2026-12-16: spoken by default; words only for quiet places, switchable without stopping). VoiceOver can
     /// always reach them, to hear the last description again (they were hidden while Thomas spoke, which left
-    /// no way back to them: VoiceOver pass, 2026-12-17). They are re-read as they change only with speech off;
-    /// with speech on, Thomas's own voice says them, and VoiceOver repeating them would say everything twice.
+    /// no way back to them: VoiceOver pass, 2026-12-17). VoiceOver doesn't read them as they change: with speech
+    /// on Thomas says them, and with speech off silence is what was asked for (Mark, 2026-12-17).
     private var liveWords: some View {
         HStack(alignment: .center, spacing: 10) {
             Text(live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words)
@@ -419,7 +428,6 @@ struct CameraView: View {
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .accessibilityAddTraits(live.speaks ? [] : .updatesFrequently)
                 .animation(.easeOut(duration: 0.2), value: live.words)
             Button { live.speaks.toggle() } label: {
                 Image(systemName: live.speaks ? "speaker.wave.2.fill" : "speaker.slash.fill")
