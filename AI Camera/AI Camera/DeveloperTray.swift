@@ -1144,12 +1144,14 @@ final class TrayModel {
             // After the drawing, missing previews go through the model lane, which holds work while the
             // phone is hot (ThermalGovernor). Say that, rather than implying it is merely slow.
             let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-            let waiting = (drawingDone && hot) ? "waits for the \(ThisDevice.deviceKind) to cool" : "is on its way"
-            // No picture at all: the wait needs a reason. An earlier step's picture standing in: say so, so
-            // the pill's step number and the picture never disagree silently (review round 2, 2026-11-14,
-            // reversing 2026-11-13's "the pill already says which step this is"; Mark approved the round).
-            guard let shown = shownStep(for: k) else { return "This preview \(waiting)" }
-            return shown == k ? nil : "Showing step \(shown) \u{00B7} step \(k)'s preview \(waiting)"
+            // Only a real reason is said: the phone cooling. "Is on its way" is gone (Mark, 2026-11-16: "remove
+            // the language 'step x is on its way'"); a preview simply appears when it is ready.
+            let cooling = drawingDone && hot ? "waits for the \(ThisDevice.deviceKind) to cool" : nil
+            // An earlier step's picture standing in: say which, so the pill's step number and the picture never
+            // disagree silently (review round 2, 2026-11-14; Mark approved the round).
+            guard let shown = shownStep(for: k) else { return cooling.map { "This preview \($0)" } }
+            if shown == k { return nil }
+            return cooling.map { "Showing step \(shown) \u{00B7} step \(k)'s preview \($0)" } ?? "Showing step \(shown)"
         default:
             return nil
         }
