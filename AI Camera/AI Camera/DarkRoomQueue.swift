@@ -184,7 +184,19 @@ nonisolated struct ShotRecord: Codable, Sendable, Identifiable {
     /// `capturedAt` stays the moment it joined the queue, which keeps the order picked; the footer
     /// testifies to `takenAt` when there is one (review, 2026-11-14: loaded pictures claimed today).
     var takenAt: Date? = nil
-    var footerDate: Date { takenAt ?? capturedAt }
+    /// The picture's own clock, in seconds east of GMT, from its EXIF (or, with none, the zone it was read in).
+    var takenAtOffset: Int? = nil
+
+    /// The date the footer prints. A `Date` is a moment with no zone, and the stamp prints it in THIS device's
+    /// zone; for a loaded picture that was wrong (taken 6:46 PM at -04:00, stamped 3:46 PM on a phone on Pacific
+    /// time, 2026-11-16). So the moment is moved by the difference between the picture's zone and this device's,
+    /// and prints as the picture's own wall clock: the time on the photographer's clock when they took it. Used
+    /// only for the printed stamp; the moment itself (`takenAt`) is untouched.
+    var footerDate: Date {
+        guard let taken = takenAt else { return capturedAt }
+        guard let offset = takenAtOffset else { return taken }
+        return taken.addingTimeInterval(TimeInterval(offset - TimeZone.current.secondsFromGMT(for: taken)))
+    }
 
     /// How many times the eye broke (an engineering failure, not a perception) on this shot. The shot
     /// stays queued and is looked at again, up to `DarkRoomWorker.eyeTries` times, before it is saved
@@ -243,13 +255,15 @@ actor DarkRoomStore {
     /// Persist the photo + record, then return the record. **This is the durability point:** once
     /// this returns, the shot survives a crash. Photo is written first, then the record — so a
     /// record on disk always has its photo.
-    func enqueue(photoData: Data, config: ShotConfig, place: String?, takenAt: Date? = nil) throws -> ShotRecord {
+    func enqueue(photoData: Data, config: ShotConfig, place: String?, takenAt: Date? = nil,
+                 takenAtOffset: Int? = nil) throws -> ShotRecord {
         let id = UUID()
         let photoName = "\(id.uuidString).png"
         try photoData.write(to: dir.appendingPathComponent(photoName), options: .atomic)
         var record = ShotRecord(id: id, photoFile: photoName, config: config,
                                 capturedAt: Date(), place: place, status: .pending)
         record.takenAt = takenAt
+        record.takenAtOffset = takenAtOffset
         try writeRecord(record)
         return record
     }
@@ -687,7 +701,7 @@ final class DarkRoomWorker {
     /// - Parameter kickAfter: false enqueues WITHOUT waking the worker, for /capture's X-Hold resume
     ///   test. Returns the stored record id, or nil if the frame could not be encoded or stored.
     @discardableResult
-    func enqueue(_ photograph: CGImage, place: String?, takenAt: Date? = nil,
+    func enqueue(_ photograph: CGImage, place: String?, takenAt: Date? = nil, takenAtOffset: Int? = nil,
                  drawsThirdFrame: Bool? = nil,
                  layoutOverride: Layout? = nil,
                  kickAfter: Bool = true) async -> UUID? {
@@ -699,7 +713,8 @@ final class DarkRoomWorker {
         }
         let record: ShotRecord
         do {
-            record = try await DarkRoomStore.shared.enqueue(photoData: photoData, config: config, place: place, takenAt: takenAt)
+            record = try await DarkRoomStore.shared.enqueue(photoData: photoData, config: config, place: place,
+                                                            takenAt: takenAt, takenAtOffset: takenAtOffset)
         } catch {
             cameraLog("INTAKE: could not enqueue the shot — \(error.localizedDescription)")
             noteCouldNotKeepShot()

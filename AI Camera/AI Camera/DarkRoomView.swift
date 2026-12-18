@@ -467,6 +467,20 @@ struct DarkRoomView: View {
         return f.date(from: text)
     }
 
+    /// The picture's own zone, seconds east of GMT: its EXIF offset ("-04:00"), or, with none, this device's zone
+    /// at the moment read (the EXIF clock was parsed in it, so the stamp prints that clock as written).
+    static func offsetTaken(_ props: [CFString: Any]?) -> Int? {
+        guard let exif = props?[kCGImagePropertyExifDictionary] as? [CFString: Any],
+              exif[kCGImagePropertyExifDateTimeOriginal] is String else { return nil }
+        if let text = exif[kCGImagePropertyExifOffsetTimeOriginal] as? String {
+            let parts = text.split(separator: ":")
+            if parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]) {
+                return h * 3600 + (text.hasPrefix("-") ? -m : m) * 60
+            }
+        }
+        return dateTaken(props).map { TimeZone.current.secondsFromGMT(for: $0) }
+    }
+
     private func watchAll() {
         if let id = worker.currentShotID { watching = WatchTarget(id: id, followsQueue: true) }
     }
@@ -493,7 +507,8 @@ struct DarkRoomView: View {
                 // A picture imported from the library has no capture location, so no place stamp. Its
                 // footer date is when it was taken (its EXIF), not when it was loaded.
                 if await DarkRoomWorker.shared.enqueue(cg.uprighted(orientation), place: nil,
-                                                       takenAt: Self.dateTaken(props)) != nil { added += 1 }
+                                                       takenAt: Self.dateTaken(props),
+                                                       takenAtOffset: Self.offsetTaken(props)) != nil { added += 1 }
                 await reload()
             }
             cameraLog("INTAKE: \(added) of \(items.count) library pictures joined the queue")

@@ -1529,8 +1529,10 @@ extension LocalAPIServer {
         // The footer's date is when the picture was TAKEN (its EXIF), exactly as the Dark Room's "Load pictures"
         // door does; a fed-in photo without one falls back to now, like a shutter press. Without this the route
         // stamped the develop time on an old photo, which no human path does (Studio's review, 2026-11-16).
-        let takenAt = DarkRoomView.dateTaken(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
+        let exifProps = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]
+        let takenAt = DarkRoomView.dateTaken(exifProps)
         await DarkRoomWorker.shared.enqueue(photograph, place: placeStamp, takenAt: takenAt,
+                                            takenAtOffset: DarkRoomView.offsetTaken(exifProps),
                                             drawsThirdFrame: drawThird, layoutOverride: layoutOverride)
         let after = await MainActor.run { DarkRoomWorker.shared.developingCount }
         return (200, json([
