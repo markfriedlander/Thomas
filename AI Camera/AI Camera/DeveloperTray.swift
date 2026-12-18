@@ -1140,18 +1140,12 @@ final class TrayModel {
             // No "this eye doesn't show its workings" here (Mark, 2026-11-14): the tray shows what an eye
             // gives; what each eye can show is said where people choose it, in the Model Library and guide.
             return nil
-        case .step(let k):
-            // After the drawing, missing previews go through the model lane, which holds work while the
-            // phone is hot (ThermalGovernor). Say that, rather than implying it is merely slow.
-            let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-            // Only a real reason is said: the phone cooling. "Is on its way" is gone (Mark, 2026-11-16: "remove
-            // the language 'step x is on its way'"); a preview simply appears when it is ready.
-            let cooling = drawingDone && hot ? "waits for the \(ThisDevice.deviceKind) to cool" : nil
-            // An earlier step's picture standing in: say which, so the pill's step number and the picture never
-            // disagree silently (review round 2, 2026-11-14; Mark approved the round).
-            guard let shown = shownStep(for: k) else { return cooling.map { "This preview \($0)" } }
-            if shown == k { return nil }
-            return cooling.map { "Showing step \(shown) \u{00B7} step \(k)'s preview \($0)" } ?? "Showing step \(shown)"
+        case .step:
+            // No line over a step's picture (Mark, 2026-12-18, after seeing it on his phone: "remove the label over
+            // the picture. And do not change the pill that says step 18 of 21"). It said which earlier step stood
+            // in ("Showing step 9"), but on a fast phone it lasted under a second: a flicker that told nobody
+            // anything. The pill below the picture is the step's one status message.
+            return nil
         default:
             return nil
         }
@@ -1650,9 +1644,6 @@ struct DeveloperTrayView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .bottom) {
-                    if let note = model.fact { pill { Text(note).font(.caption.weight(.medium)) }.padding(10) }
-                }
             case .finished:
                 if let f = model.trace?.final { picture(f) }
             }

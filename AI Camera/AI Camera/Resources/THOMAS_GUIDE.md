@@ -461,7 +461,7 @@ The hand never sees your photograph. It starts from random noise and, pass by pa
 
 SD-2.1's method takes one extra pass at the start, so 20 steps make 21 passes; the moment names count passes ("Step 3 of 21").
 
-While a drawing is still in progress, previews arrive as they can. When an earlier step's picture stands in, a line says which ("Showing step 5"); after the drawing, a preview may wait for the device to cool, and the line says so.
+While a drawing is still in progress, previews arrive as they can; until a step's own preview arrives, the latest one stands in. The pill below the picture always says which step you are on.
 
 ### The finished drawing
 
