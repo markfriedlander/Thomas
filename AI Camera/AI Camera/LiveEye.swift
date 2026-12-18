@@ -102,10 +102,25 @@ final class LiveEye: NSObject {
     /// Utterances queued and not yet finished, and who is waiting for them to finish.
     private var unspoken = 0
     private var allSpoken: CheckedContinuation<Void, Never>?
+    /// Lines handed to VoiceOver and not yet finished (see `speak`), and how many ever were (for the antenna).
+    private var announcing = 0
+    private(set) var announced = 0
+    /// Which wait is current, so a stale safety timer can't end a newer wait.
+    private var waitID = 0
 
     private override init() {
         super.init()
         synth.delegate = self
+        // VoiceOver reports each announcement finished (or cut off by a touch): that is when a line handed to it
+        // is done, as the synthesizer's didFinish is for Thomas's own voice.
+        NotificationCenter.default.addObserver(forName: UIAccessibility.announcementDidFinishNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.announcing > 0 else { return }
+                self.announcing -= 1
+                self.utteranceEnded()
+            }
+        }
     }
 
     // MARK: On and off
@@ -123,6 +138,7 @@ final class LiveEye: NSObject {
         lastHeard = ""
         lastChange = nil
         stillSkips = 0
+        announced = 0
         spokenPrint = nil
         announcedSlowing = false
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
@@ -375,6 +391,18 @@ final class LiveEye: NSObject {
         // Speech off means silent, VoiceOver or not (Mark, 2026-12-17, with VoiceOver on: handing the words to
         // VoiceOver to say made the mute switch look broken). A VoiceOver user can touch the words to hear them.
         guard !line.isEmpty, speaks else { return }
+        // With VoiceOver on, the words go to VoiceOver instead of Thomas's own voice (Mark, 2026-12-17: "yes"). Both
+        // at once competed ("two voices were just competing"); VoiceOver's own voice is at the person's own speed,
+        // and a touch interrupts it the way they expect. Queued, so one sentence doesn't cut off the last.
+        if UIAccessibility.isVoiceOverRunning {
+            unspoken += 1
+            announcing += 1
+            announced += 1
+            if phase == .looking { phase = .speaking }
+            UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
+                string: line, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+            return
+        }
         let utterance = AVSpeechUtterance(string: line)
         utterance.prefersAssistiveTechnologySettings = true
         unspoken += 1
@@ -384,6 +412,14 @@ final class LiveEye: NSObject {
 
     private func waitUntilSpoken() async {
         guard unspoken > 0 else { return }
+        // A safety net: if a "finished" never comes (VoiceOver turned off mid-line, say), don't wait forever.
+        waitID += 1
+        let id = waitID
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard let self, self.waitID == id, self.allSpoken != nil else { return }
+            self.everythingSpoken()
+        }
         await withCheckedContinuation { allSpoken = $0 }
     }
 
@@ -394,6 +430,7 @@ final class LiveEye: NSObject {
 
     private func everythingSpoken() {
         unspoken = 0
+        announcing = 0
         allSpoken?.resume()
         allSpoken = nil
     }
@@ -402,7 +439,7 @@ final class LiveEye: NSObject {
     /// The antenna's reading of the live eye (`GET /live`).
     var report: [String: Any] {
         ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks, "quietLooks": quietLooks, "speaks": speaks,
-         "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "lastChange": lastChange as Any, "stillSkips": stillSkips,
+         "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "announced": announced, "lastChange": lastChange as Any, "stillSkips": stillSkips,
          "voiceOverRunning": UIAccessibility.isVoiceOverRunning, "lastProblem": lastProblem as Any,
          "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false]
     }
