@@ -701,10 +701,14 @@ struct PreferencesView: View {
                 Text(lastShot == nil ? "YOUR NEXT SHOT WILL APPEAR HERE" : "YOUR LAST SHOT")
                     .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(.secondary)
                     .padding(.top, 4)
-                lastShotFrames
+                    .accessibilityAddTraits(.isHeader)   // section titles are headings (VoiceOver walk, 2026-12-18)
+                // Hidden from VoiceOver: the rows below open the same pages, so each page was two buttons
+                // (VoiceOver walk, 2026-12-18; Mark kept the tiles for sight).
+                lastShotFrames.accessibilityHidden(true)
                 Text("YOUR CAMERA, AS IT IS SET NOW")
                     .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(.secondary)
                     .padding(.top, 4)
+                    .accessibilityAddTraits(.isHeader)
                 PrefCard(padding: false) {
                     ForEach(Array(PrefsPage.allCases.enumerated()), id: \.element) { i, p in
                         if i > 0 { Divider().overlay(Color.white.opacity(0.12)) }
@@ -998,6 +1002,9 @@ struct PreferencesView: View {
                 .accessibilityShowsLargeContentViewer { Text(p.label) }
             }
         }
+        // Tabs to VoiceOver ("tab, 2 of 4"), not four loose buttons (VoiceOver walk, 2026-12-18).
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
         .padding(3)
         .background(.ultraThinMaterial.opacity(0.85), in: Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
@@ -1082,13 +1089,16 @@ struct PreferencesView: View {
         }
         if settings.useEye {
             PrefCard {
-                Text("System prompt").font(.headline)
+                Text("System prompt").font(.headline).accessibilityAddTraits(.isHeader)
                 // Layer 1: locked, but SHOWN (Principle 2): the line the app depends on, displayed and locked.
                 // It is the CURRENT eye's Layer 1, so switching eyes honestly shows its own line.
                 HStack(alignment: .top, spacing: 6) {
+                    // One stop, the lock said in words, not "Lock, image" (VoiceOver walk, 2026-12-18).
                     Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary).padding(.top, 3)
+                        .accessibilityHidden(true)
                     Text(PromptLayers.layerOne(forRepo: settings.seer.token))
                         .font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary)
+                        .accessibilityLabel("Locked first line: \(PromptLayers.layerOne(forRepo: settings.seer.token))")
                     Spacer(minLength: 4)
                     Button { promptFocused = false; showingLayerOneInfo = true } label: {
                         Image(systemName: "info.circle").foregroundStyle(.tertiary)
@@ -1124,6 +1134,7 @@ struct PreferencesView: View {
                         // (measured on the phone, 2026-11-15, item 21); Apple's .large size did not change that, so
                         // it was taken back out. Mark, 2026-11-15: "Keep Apple's slider" (Apple ships the same one).
                         .accessibilityLabel("Temperature")
+                        .accessibilityValue(String(format: "%.2f", settings.temperature))   // as the readout shows it
                     PrefLine("Higher reaches for less likely words.", help: helpTopic("temperature"), open: $help)
                 }
             }
@@ -1159,6 +1170,8 @@ struct PreferencesView: View {
             Toggle("Draw the third frame", isOn: $settings.drawsThirdFrame).font(.headline).tint(.green)
                 .toggleStyle(RowSwitchStyle())
                 .disabled(!DrawerLoader.isAvailable(settings.selectedDrawer))
+                // Why it is dimmed, on the switch itself; the reason was two stops later (VoiceOver walk, 2026-12-18).
+                .accessibilityHint(DrawerLoader.isAvailable(settings.selectedDrawer) ? "" : "Download a hand in the Model Library first.")
             Divider().overlay(Color.white.opacity(0.12))
             if let model = selectedDrawerModel { modelRow(model, verb: "to draw") }
             if !DrawerLoader.isAvailable(settings.selectedDrawer) {
@@ -1189,6 +1202,7 @@ struct PreferencesView: View {
                 if selectedDrawerEngine == .coreML {
                     valueHeader("Transform", String(format: "%.2f", settings.handStrength))
                     Slider(value: $settings.handStrength, in: 0.2...0.9, step: 0.05).accessibilityLabel("Transform")
+                        .accessibilityValue(String(format: "%.2f", settings.handStrength))
                     PrefLine("Low keeps the photo's forms; high reinvents them.", help: helpTopic("silentloop"), open: $help)
                 } else {
                     PrefLine("Your instruction is kept as the words beside your photo.", help: helpTopic("silentloop"), open: $help)
@@ -1205,6 +1219,7 @@ struct PreferencesView: View {
                                           set: { settings.currentDrawerSteps = Int($0.rounded()) }),
                            in: Double(spec.range.lowerBound)...Double(spec.range.upperBound), step: 1)
                         .accessibilityLabel("Steps")
+                        .accessibilityValue("\(settings.currentDrawerSteps)")
                     PrefLine("More steps, more detail, and more time.", help: helpTopic("steps"), open: $help)
                     Button("Reset the hand's defaults") { settings.setDrawSteps(spec.default, for: settings.selectedDrawer) }
                         .font(.subheadline.weight(.semibold))
@@ -1241,7 +1256,7 @@ struct PreferencesView: View {
 
     @ViewBuilder private var printPage: some View {
         PrefCard {
-            Text("Layout").font(.headline)
+            Text("Layout").font(.headline).accessibilityAddTraits(.isHeader)
             // Only combined prints, grouped by family and named, and only those the current eye and hand
             // can make (Mark, 2026-07-27), so no choice ever conflicts with the switches. Drawn with the
             // last shot's own pictures where there is one.
@@ -1279,7 +1294,7 @@ struct PreferencesView: View {
         }
         // How the words look on a panel of their own (Mark, 2026-11-14), previewed on the last shot.
         PrefCard {
-            Text("Words panel").font(.headline)
+            Text("Words panel").font(.headline).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: tileColumns), spacing: 10) {
                 ForEach(WordsCard.allCases, id: \.self) { style in
                     let on = settings.wordsCard == style
@@ -1317,7 +1332,7 @@ struct PreferencesView: View {
         }
         // What comes along with the print, each on or off (Mark, 2026-11-14).
         PrefCard {
-            Text("Also save to Photos").font(.headline)
+            Text("Also save to Photos").font(.headline).accessibilityAddTraits(.isHeader)
             // One switch. The files take the layout's shape (Mark, 2026-11-15: "You should not be able to choose
             // an outline and a separate file that conflict"): square when the layout is square, so they match
             // the square guide you framed with; their own shapes otherwise, matching the full view.
@@ -1402,6 +1417,7 @@ struct PreferencesView: View {
                 Text(model.displayName).font(.headline)
                 if let t = timeLine(model, verb: verb) {
                     Text(t).font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityLabel(timeLine(model, verb: verb, spoken: true) ?? t)
                 }
             }
             let door = HStack {
@@ -1423,23 +1439,26 @@ struct PreferencesView: View {
     }
 
     /// The same honest timing the Model Library card shows (item 16): this device's own, else measured.
-    private func timeLine(_ model: CameraModel, verb: String) -> String? {
+    /// `spoken`: "seconds" in words, for VoiceOver (VoiceOver walk, 2026-12-18).
+    private func timeLine(_ model: CameraModel, verb: String, spoken: Bool = false) -> String? {
+        func format(_ s: Double) -> String { spoken ? ModelTimingView.spoken(s) : ModelTimingView.format(s) }
         if let own = ModelTimings.typical(for: model.id) {
-            return "About \(ModelTimingView.format(own.seconds)) \(verb) on this \(ThisDevice.deviceKind)"
+            return "About \(format(own.seconds)) \(verb) on this \(ThisDevice.deviceKind)"
         }
         if let measured = model.measuredSeconds {
-            return "About \(ModelTimingView.format(measured)) \(verb) on an iPhone 16 Plus"
+            return "About \(format(measured)) \(verb) on an iPhone 16 Plus"
         }
         return nil
     }
 
+    /// Every use has a slider under it, which says the value itself: VoiceOver hears the title as a heading and
+    /// the value once, on the slider (it was said twice; VoiceOver walk, 2026-12-18).
     private func valueHeader(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.headline)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             Spacer()
-            Text(value).font(.body.monospacedDigit()).foregroundStyle(.secondary)
+            Text(value).font(.body.monospacedDigit()).foregroundStyle(.secondary).accessibilityHidden(true)
         }
-        .accessibilityElement(children: .combine)
     }
 
     /// A title and its menu on one line when they fit; stacked when they don't (large text, a long choice).

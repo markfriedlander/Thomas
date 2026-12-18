@@ -56,6 +56,13 @@ struct ModelLibraryView: View {
     /// when a model lands.
     @State private var queuedUsage: [String: Int] = [:]
 
+    /// What each section's machines are, said under the list and, to VoiceOver, with the section's title.
+    private func explanation(_ job: ModelJob) -> String {
+        job == .seeing
+            ? "The machine that reads your photograph and says what it sees. One is loaded at a time, chosen before you raise the camera."
+            : "The machine that draws the third frame from the words the eye produced. It never sees your photograph, except in the silent loop (the eye switched off), where SD-2.1 reads the photo itself."
+    }
+
     var body: some View {
         List {
             // Memory, said plainly at the top, warned (never hidden) under 8 GB (Mark, 2026-12-16).
@@ -82,12 +89,15 @@ struct ModelLibraryView: View {
                         )
                     }
                 } header: {
+                    // VoiceOver hears the explanation with the title, before the list; the footer that shows it is
+                    // skipped, so it is said once. The look is unchanged (VoiceOver walk, 2026-12-18).
                     Label(job.title, systemImage: job == .seeing ? "eye" : "hand.draw")
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityValue(explanation(job))
                 } footer: {
-                    Text(job == .seeing
-                         ? "The machine that reads your photograph and says what it sees. One is loaded at a time, chosen before you raise the camera."
-                         : "The machine that draws the third frame from the words the eye produced. It never sees your photograph, except in the silent loop (the eye switched off), where SD-2.1 reads the photo itself.")
-                    .font(.caption2)
+                    Text(explanation(job))
+                        .font(.caption2)
+                        .accessibilityHidden(true)
                 }
             }
 
@@ -359,7 +369,8 @@ private struct ModelLibraryRow: View {
                         Text("\(String(format: "%.1f", gb)) GB")
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
-                    statusDot
+                    // The row's value already says this; the dot's own label said it twice (VoiceOver walk, 2026-12-18).
+                    statusDot.accessibilityHidden(true)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
@@ -525,6 +536,7 @@ private struct DiskRow: View {
             HStack {
                 Label("Models on this \(ThisDevice.deviceKind)", systemImage: "internaldrive")
                     .font(.subheadline)
+                    .accessibilityAddTraits(.isHeader)   // the section's title (VoiceOver walk, 2026-12-18)
                 Spacer()
                 // "used", so the models' total is never read as free space (Mark read "6.49 GB" as available,
                 // 2026-11-15, with 248 MB free).
@@ -963,19 +975,21 @@ struct ModelTimingView: View {
         let verb = model.job == .seeing ? "to look" : "to draw"
         if let own = ModelTimings.typical(for: model.id) {
             line("About \(Self.format(own.seconds)) \(verb) on this \(ThisDevice.deviceKind)",
+                 spoken: "About \(Self.spoken(own.seconds)) \(verb) on this \(ThisDevice.deviceKind)",
                  note: own.count == 1 ? "From your last shot." : "The middle of your last \(own.count) shots.")
         } else if let measured = model.measuredSeconds {
             line("About \(Self.format(measured)) \(verb) on an iPhone 16 Plus",
+                 spoken: "About \(Self.spoken(measured)) \(verb) on an iPhone 16 Plus",
                  note: "Measured, until you've used it here.")
         }
     }
 
-    private func line(_ text: String, note: String) -> some View {
+    private func line(_ text: String, spoken: String, note: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "stopwatch").font(.caption).foregroundStyle(.secondary)
                 .frame(width: 14).padding(.top, 1)
             VStack(alignment: .leading, spacing: 1) {
-                Text(text).font(.caption2.weight(.semibold))
+                Text(text).font(.caption2.weight(.semibold)).accessibilityLabel(spoken)
                 Text(note).font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -984,6 +998,11 @@ struct ModelTimingView: View {
 
     static func format(_ s: Double) -> String {
         s < 10 ? String(format: "%.1f s", s) : "\(Int(s.rounded())) s"
+    }
+
+    /// The same time as VoiceOver says it: "seconds" in words, not "s" (VoiceOver walk, 2026-12-18).
+    static func spoken(_ s: Double) -> String {
+        s < 10 ? String(format: "%.1f seconds", s) : "\(Int(s.rounded())) seconds"
     }
 }
 

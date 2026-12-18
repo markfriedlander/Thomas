@@ -1721,9 +1721,11 @@ struct DeveloperTrayView: View {
                     Text("\(i.wordPieces) word pieces written").font(big.weight(.bold))
                     TrayCountBar(parts: [
                         .init(value: i.lookSeconds, figure: String(format: "%.1f s", i.lookSeconds),
-                              label: "looking, before its first words", color: Color(white: 0.85)),
+                              label: "looking, before its first words", color: Color(white: 0.85),
+                              spokenFigure: String(format: "%.1f seconds", i.lookSeconds)),
                         .init(value: i.writeSeconds, figure: String(format: "%.1f s", i.writeSeconds),
-                              label: "writing", color: Color(red: 1, green: 0.59, blue: 0.24))
+                              label: "writing", color: Color(red: 1, green: 0.59, blue: 0.24),
+                              spokenFigure: String(format: "%.1f seconds", i.writeSeconds))
                     ], short: short)
                 }
             }
@@ -2049,6 +2051,8 @@ struct TrayCountBar: View {
         let figure: String
         let label: String
         let color: Color
+        /// The figure as VoiceOver says it, when it differs ("4.9 seconds", not "4.9 s"; VoiceOver walk, 2026-12-18).
+        var spokenFigure: String? = nil
     }
     let parts: [Part]
     var short = false
@@ -2070,6 +2074,7 @@ struct TrayCountBar: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(parts[i].figure).font((short ? Font.headline : Font.title3).weight(.bold))
                             .foregroundStyle(parts[i].color)
+                            .accessibilityLabel(parts[i].spokenFigure ?? parts[i].figure)
                         Text(parts[i].label).font(short ? .caption : .subheadline).foregroundStyle(.white.opacity(0.75))
                             .fixedSize(horizontal: false, vertical: true)
                     }

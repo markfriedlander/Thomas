@@ -4,7 +4,7 @@ Thomas is a camera whose film is language. One press of the shutter gives you th
 
 Thomas teaches by not hiding. A real camera does not rename its controls: the dial says f/2.8, 1/250, ISO 400, and photographers learn those words because the camera shows them. Thomas works the same way. A system prompt is called a system prompt, a temperature is called a temperature, and this guide explains each term rather than replacing it with a friendlier one.
 
-*This document is the companion to Thomas's own screens, and like the app it is open source. Where the app has a "?" beside a setting, this guide tells the same story at greater length.*
+*This document is the companion to Thomas's own screens, and like the app it is open source. Where the app has a "?" beside a setting (VoiceOver calls it the "More about" button), this guide tells the same story at greater length.*
 
 ---
 
@@ -14,13 +14,13 @@ You can use Thomas without reading another word of this guide:
 
 1. **Point and press.** On a fresh install Thomas uses Apple's eye, which is already on your device. Press the shutter.
 2. **Keep shooting, or wait a few seconds.** The shot develops in the background. A small capsule in the upper left says "Developing."
-3. **Open Photos** (the button at the bottom right bounces when a print arrives). You'll find your photograph with the eye's words laid over it.
+3. **Open Photos** with the Photos button, at the bottom right (it bounces when a print arrives). You'll find your photograph with the eye's words laid over it.
 
 That is two of the three frames, with nothing downloaded. For the third, the drawing:
 
-4. **Open Preferences** (the sliders icon, upper right), tap **Model Library**, and download a hand: **SD-2.1** is smaller and runs cooler; **SD-Turbo** draws in fewer steps.
+4. **Open Preferences** with the Preferences button (a sliders icon, upper right), tap **Model Library**, and download a hand: **SD-2.1** is smaller and runs cooler; **SD-Turbo** draws in fewer steps.
 5. **Turn on Draw the third frame** on the HAND page. Thomas switches you to the triptych, photo, words and drawing on one plate, so you see all three.
-6. **Shoot again**, then open the Dark Room (the tray icon, upper right) and tap **Watch** to see the machine work: where the eye looked as it chose each word, and the drawing forming step by step.
+6. **Shoot again**, then open the Dark Room with the Dark Room button (a tray icon, upper right) and tap **Watch** to see the machine work: where the eye looked as it chose each word, and the drawing forming step by step.
 
 Everything else in this guide is depth you can come back to.
 
@@ -72,10 +72,10 @@ The camera screen is kept almost empty on purpose: the viewfinder and the shutte
 
 - **The viewfinder** fills the middle. It always shows the whole picture the camera will take, so on a screen of a different shape you will see black bands at the edges. Nothing you see is cropped away later, except in the square layouts (below).
 - **Upper left: the status panel.** Small labeled capsules that appear only while something needs saying (a shot developing, the device cooling down). See [The status capsules](#the-status-capsules).
-- **Upper right: the Dark Room** (a tray icon) and **Preferences** (a sliders icon).
+- **Upper right: the Dark Room button** (a tray icon) and **the Preferences button** (a sliders icon).
 - **Bottom center: the shutter.**
 - **Bottom left: flip the camera** (front or back). It appears only when there is a second camera to flip to. A Mac with only its built-in camera has none, so the button is hidden there.
-- **Bottom right: Photos.** Opens your Photos app, where finished shots land. It bounces when a new shot arrives.
+- **Bottom right: the Photos button.** Opens your Photos app, where finished shots land. It bounces when a new shot arrives.
 
 Nothing about the result ever appears on the camera screen. It shows you the world; the shot shows up in Photos.
 
@@ -130,7 +130,7 @@ Only one Dark Room capsule shows at a time, and only one capsule ever speaks abo
 
 ### Preferences: the front door
 
-Open Preferences with the sliders icon. The first screen is a summary of your camera as it is set now.
+Open Preferences with the Preferences button (a sliders icon) on the camera screen. The first screen is a summary of your camera as it is set now.
 
 - **Your last shot**: the photo, the words, and the drawing from the most recent shot the Dark Room still keeps, labeled LENS, EYE, and HAND. Before your first shot these are empty outlines; Thomas never shows a sample picture. Tap any of them to open the settings for that part.
 - **Your camera, as it is set now**: one row each for **LENS**, **EYE**, **HAND**, and **PRINT**, with the current choices in a line (for example "Apple Intelligence · temperature 0.60" or "SD-Turbo (MLX) · 4 steps · 512 px"). Tap a row to change it.
@@ -310,7 +310,7 @@ SD-Turbo runs on the GPU through MLX and needs no preparation.
 
 ### The Dark Room
 
-Open the Dark Room from the tray icon on the camera screen, from any Dark Room capsule, or from Preferences. It is where shots wait and develop, and where their negatives hang afterward.
+Open the Dark Room with the Dark Room button (a tray icon) on the camera screen, from any Dark Room capsule, or from Preferences. It is where shots wait and develop, and where their negatives hang afterward.
 
 **At the top:** **Pause** (and **Resume**), **Purge** (empties the queue, after asking; this permanently deletes every shot still waiting), and, when more than one shot is developing, **Watch the queue**. The title shows how many shots are "in the bath."
 

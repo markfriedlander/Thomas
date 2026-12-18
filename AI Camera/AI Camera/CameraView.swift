@@ -187,6 +187,9 @@ struct CameraView: View {
                     }
                     .accessibilityAction(named: "Focus on the middle") { lens.focusOnMiddle() }
                     .accessibilityAction(named: "Let the camera focus") { lens.resetFocus() }
+                    // VoiceOver's order, higher first: Viewfinder, Shutter, Live, Photos, Dark Room, Preferences; the
+                    // rest after (VoiceOver walk, 2026-12-18: the viewfinder was last). The layout is unchanged.
+                    .accessibilitySortPriority(60)
                     .onChange(of: settings.pictureShape) { _, shape in lens.use(shape) }   // item 17
                     .onChange(of: lens.focusPoint) { _, point in
                         if point != nil { showFocusSquare() } else { focusSquareVisible = false }
@@ -376,6 +379,7 @@ struct CameraView: View {
         .disabled(!lens.isAuthorized)
         // Unlabelled to the eye on purpose, but VoiceOver needs a name (it had none, 2026-11-13).
         .accessibilityLabel("Shutter")
+        .accessibilitySortPriority(50)   // second, after the Viewfinder (VoiceOver walk, 2026-12-18)
     }
 
     /// The corner glyphs — quiet, one to a corner. They lose every fight with the shutter; they are
@@ -393,6 +397,7 @@ struct CameraView: View {
     private var darkRoomButton: some View {
         Button { showingDarkRoom = true } label: { cornerGlyph("tray.full") }
             .accessibilityLabel("Dark Room")
+            .accessibilitySortPriority(20)   // after Photos (VoiceOver walk, 2026-12-18)
             // The long-press large view on the BUTTON, where the finger is: on the glyph inside the label it never
             // appeared (held 10 s at the largest text size on the phone, 2026-11-15; last night's review, item 9).
             .accessibilityShowsLargeContentViewer { Label("Dark Room", systemImage: "tray.full") }
@@ -425,6 +430,7 @@ struct CameraView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Self.spokenLive)
+        .accessibilitySortPriority(40)   // after the Shutter (VoiceOver walk, 2026-12-18)
         .accessibilityValue(live.isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
         .accessibilityHint(live.isOn ? "Stops Thomas describing. A two-finger double tap anywhere also stops him."
@@ -474,6 +480,7 @@ struct CameraView: View {
             .accessibilityValue(live.speaks ? "On" : "Off")
             .accessibilityAddTraits(.isToggle)
         }
+        .accessibilitySortPriority(35)   // the live words and their switch, right after Live (VoiceOver walk, 2026-12-18)
         .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 8)
         .frame(maxWidth: 600)
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
@@ -483,6 +490,7 @@ struct CameraView: View {
     private var preferencesButton: some View {
         Button { showingPreferences = true } label: { cornerGlyph("slider.horizontal.3") }
             .accessibilityLabel("Preferences")   // the glyph's own name read "Edit"
+            .accessibilitySortPriority(10)   // after the Dark Room (VoiceOver walk, 2026-12-18)
             .accessibilityShowsLargeContentViewer { Label("Preferences", systemImage: "slider.horizontal.3") }
     }
 
@@ -518,6 +526,7 @@ struct CameraView: View {
                 .modifier(CaptureControlCircle())
         }
         .accessibilityLabel("Photos")
+        .accessibilitySortPriority(30)   // after Live (VoiceOver walk, 2026-12-18)
         .accessibilityShowsLargeContentViewer { Label("Photos", systemImage: "photo.stack") }
     }
 

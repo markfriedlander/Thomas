@@ -205,6 +205,8 @@ struct DarkRoomView: View {
                 .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.5))
                 .padding(.vertical, 5).contentShape(Rectangle())   // 44 pt to press (audit walk, 2026-11-15)
         }
+        // Said in full; the short word stays on screen (VoiceOver walk, 2026-12-18).
+        .accessibilityLabel(worker.isPaused ? "Resume developing" : "Pause developing")
         .accessibilityShowsLargeContentViewer()
         // More than one shot in the bath: watch them develop one after another (Mark, 2026-11-14).
         // Watch on a row still watches just that shot.
@@ -228,6 +230,9 @@ struct DarkRoomView: View {
                 .padding(.vertical, 5).contentShape(Rectangle())   // 44 pt to press (audit walk, 2026-11-15)
         }
         .disabled(records.isEmpty)
+        // Said in full, and why it is dimmed (VoiceOver walk, 2026-12-18).
+        .accessibilityLabel("Purge all shots")
+        .accessibilityHint(records.isEmpty ? "No shots are waiting to develop." : "")
         .accessibilityShowsLargeContentViewer()
     }
 

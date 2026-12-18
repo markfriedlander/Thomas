@@ -45,6 +45,10 @@ struct MarkdownView: View {
     // matches stand out. Empty = no highlighting (the normal chat path). Used by the
     // in-app Guide reader; chat passes nothing and is unaffected.
     var highlight: String = ""
+    /// The page's one level-1 heading repeats the navigation bar's title: hidden from VoiceOver so the title is
+    /// one stop, not two (VoiceOver walk, 2026-12-18). The Guide sets it; the default leaves headings as they were.
+    var hidesLevelOneHeadings = false
+    @Environment(\.openURL) private var openURL
     private var sizeRatio: CGFloat { bodyPointSize / 20.0 }
 
     /// Apply a highlight background to every case-insensitive occurrence of `highlight`
@@ -93,27 +97,31 @@ struct MarkdownView: View {
                 .lineSpacing(lineSpacing)
                 .foregroundColor(.primary)
         case .unorderedItem(let s):
-            HStack(alignment: .top, spacing: 8) {
-                Text("\u{2022}")
-                    .font(.system(size: bodyPointSize))
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)   // VoiceOver: the item, not a separate "bullet" stop (walk, 2026-12-18)
-                inlineText(s)
-                    .font(.system(size: bodyPointSize))
-                    .lineSpacing(lineSpacing)
-                    .foregroundColor(.primary)
+            listItem(s) {
+                HStack(alignment: .top, spacing: 8) {
+                    Text("\u{2022}")
+                        .font(.system(size: bodyPointSize))
+                        .foregroundColor(.secondary)
+                        .accessibilityHidden(true)   // VoiceOver: the item, not a separate "bullet" stop (walk, 2026-12-18)
+                    inlineText(s)
+                        .font(.system(size: bodyPointSize))
+                        .lineSpacing(lineSpacing)
+                        .foregroundColor(.primary)
+                }
             }
         case .orderedItem(let s, let number):
-            HStack(alignment: .top, spacing: 6) {
-                Text("\(number).")
-                    .font(.system(size: bodyPointSize))
-                    .foregroundColor(.secondary)
-                    .frame(minWidth: 24, alignment: .trailing)
-                    .accessibilityHidden(true)   // VoiceOver: no separate "1." stop; items are heard in order (walk, 2026-12-18)
-                inlineText(s)
-                    .font(.system(size: bodyPointSize))
-                    .lineSpacing(lineSpacing)
-                    .foregroundColor(.primary)
+            listItem(s) {
+                HStack(alignment: .top, spacing: 6) {
+                    Text("\(number).")
+                        .font(.system(size: bodyPointSize))
+                        .foregroundColor(.secondary)
+                        .frame(minWidth: 24, alignment: .trailing)
+                        .accessibilityHidden(true)   // VoiceOver: no separate "1." stop; items are heard in order (walk, 2026-12-18)
+                    inlineText(s)
+                        .font(.system(size: bodyPointSize))
+                        .lineSpacing(lineSpacing)
+                        .foregroundColor(.primary)
+                }
             }
         case .codeBlock(let code):
             // Render fenced code as a distinct block, not "just small type":
@@ -198,6 +206,24 @@ struct MarkdownView: View {
     /// the page title was one; the VoiceOver walk, 2026-12-18).
     private func headingView(_ s: String, level: Int) -> some View {
         headingText(s, level: level).accessibilityAddTraits(.isHeader)
+            .accessibilityHidden(hidesLevelOneHeadings && level == 1)
+    }
+
+    /// A list entry that begins with a link (the contents: "Your first shot: up and running in a minute") is one
+    /// link to VoiceOver, opened with a double tap. Each was "Link :" plus "Use the rotor to access Links"
+    /// (VoiceOver walk, 2026-12-18). Other entries are unchanged.
+    @ViewBuilder
+    private func listItem<Content: View>(_ s: String, @ViewBuilder content: () -> Content) -> some View {
+        if let attr = try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)),
+           let url = attr.runs.first?.link {
+            content()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(attr.characters))
+                .accessibilityAddTraits(.isLink)
+                .accessibilityAction { openURL(url) }
+        } else {
+            content()
+        }
     }
 
     @ViewBuilder
@@ -404,6 +430,7 @@ private struct GuideSearchBar: View {
             Image(systemName: "magnifyingglass")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)   // the field says "Find in the guide"; this was "Search, image" (VoiceOver walk, 2026-12-18)
 
             TextField("Find in the guide", text: $query)
                 // A tap anywhere on the bar's height focuses the field: the field itself is 28 pt, with space around
@@ -503,7 +530,8 @@ struct GuideReaderView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(chunks.indices, id: \.self) { i in
-                            MarkdownView(text: chunks[i], bodyPointSize: guideBodySize, lineSpacing: 5, highlight: trimmedQuery)
+                            MarkdownView(text: chunks[i], bodyPointSize: guideBodySize, lineSpacing: 5, highlight: trimmedQuery,
+                                         hidesLevelOneHeadings: true)
                                 .id(i)
                                 .padding(.horizontal, 16)
                         }

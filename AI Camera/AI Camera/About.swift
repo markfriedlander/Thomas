@@ -64,6 +64,18 @@ struct Acknowledgement: Identifiable {
     let copyright: String
     let url: String?
     var notice: String? = nil
+
+    /// A copyright line as VoiceOver should say it: years and holders only. "Copyright" is said once by the
+    /// caller, and "(c)" was read as the letter c (VoiceOver walk, 2026-12-18). Several lines join into one.
+    static func spokenHolders(_ copyright: String) -> String {
+        copyright.split(separator: "\n").map { line in
+            var t = String(line)
+            for mark in ["Copyright", "(c)", "(C)", "\u{00A9}"] { t = t.replacingOccurrences(of: mark, with: "") }
+            return t.split(separator: " ").joined(separator: " ")
+        }
+        .filter { !$0.isEmpty }
+        .joined(separator: "; ")
+    }
 }
 
 /// A model the app is *running*, as opposed to code it *ships*. These are downloaded (or
@@ -118,6 +130,10 @@ struct AboutView: View {
         }
     }
 
+    private var modelsExplanation: String {
+        "The machines \(appName) is actually running right now, and the terms they're used under. A model that's installed but not selected doesn't appear here - it isn't being used, so its terms don't apply."
+    }
+
     var body: some View {
         List {
             Section {
@@ -140,6 +156,10 @@ struct AboutView: View {
             Section {
                 LabeledContent("License", value: ownLicense)
                 LabeledContent("Copyright", value: ownCopyright)
+                    // Not "copyright, copyright 2026" (VoiceOver walk, 2026-12-18).
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Copyright")
+                    .accessibilityValue(Acknowledgement.spokenHolders(ownCopyright))
                 if let sourceURL, let url = URL(string: sourceURL) {
                     Link(destination: url) {
                         HStack {
@@ -188,9 +208,13 @@ struct AboutView: View {
                         .padding(.vertical, 2)
                     }
                 } header: {
+                    // VoiceOver hears the explanation with the title, before the models; the footer that shows it is
+                    // skipped, so it is said once. The look is unchanged (VoiceOver walk, 2026-12-18).
                     Text("Models in use")
+                        .accessibilityValue(modelsExplanation)
                 } footer: {
-                    Text("The machines \(appName) is actually running right now, and the terms they're used under. A model that's installed but not selected doesn't appear here - it isn't being used, so its terms don't apply.")
+                    Text(modelsExplanation)
+                        .accessibilityHidden(true)
                 }
             }
 
@@ -207,9 +231,21 @@ struct AboutView: View {
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
+                        // The name is the button; the copyright is its value, said once (VoiceOver walk, 2026-12-18).
+                        .accessibilityLabel(ack.name)
+                        .accessibilityValue("Copyright " + Acknowledgement.spokenHolders(ack.copyright))
                     }
                 } header: {
-                    Text(group.license.displayName)
+                    // Above the first license, a heading that says these are the app's code, not the models above
+                    // (VoiceOver walk, 2026-12-18: "MIT License" right after "Models in use" sounded like a model's).
+                    if group.license == groups.first?.license {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("Open-source code \(appName) uses").accessibilityAddTraits(.isHeader)
+                            Text(group.license.displayName).accessibilityAddTraits(.isHeader)
+                        }
+                    } else {
+                        Text(group.license.displayName)
+                    }
                 }
             }
         }
@@ -257,6 +293,7 @@ private struct AcknowledgementDetail: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                     Text(ack.copyright)
                         .font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityLabel("Copyright " + Acknowledgement.spokenHolders(ack.copyright))   // not "(c)" as a letter
                 }
 
                 if let urlString = ack.url, let url = URL(string: urlString) {
