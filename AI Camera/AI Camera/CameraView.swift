@@ -263,7 +263,9 @@ struct CameraView: View {
         .macResizablePresentation(isPresented: $showingHandSetup) {
             NavigationStack { HandSetupView(onClose: { showingHandSetup = false }) }
         }
-        .alert(Self.spokenLive(" eye"), isPresented: $showingLiveWarning) {
+        // "Before you start", not "Live eye": an alert's title ignores pronunciation hints, and VoiceOver read it as
+        // "liv eye" (Mark, 2026-12-17, who chose to keep LIVE and retitle the warning; its text is unchanged).
+        .alert("Before you start", isPresented: $showingLiveWarning) {
             Button("Start") { live.start(with: lens) }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -420,7 +422,7 @@ struct CameraView: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // as the corner buttons: stops growing here
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Self.spokenLive(""))
+        .accessibilityLabel(Self.spokenLive)
         .accessibilityValue(live.isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
         .accessibilityHint(live.isOn ? "Stops Thomas describing. A two-finger double tap anywhere also stops him."
@@ -429,11 +431,13 @@ struct CameraView: View {
     }
 
     /// "Live" as VoiceOver should say it: rhymes with "five", not "give" (Mark, 2026-12-17: it read the switch
-    /// as "to be alive"). The pronunciation rides along as IPA; a braille display still shows "Live".
-    static func spokenLive(_ rest: String) -> Text {
+    /// as "to be alive"; with this, he heard it right). The pronunciation rides along as IPA; a braille display
+    /// still shows "Live". One piece of text: joining a second (empty) piece made VoiceOver's item list show
+    /// "Live," with a comma. That list ignores the hint and says "liv"; Mark accepted that to keep the name.
+    static var spokenLive: Text {
         var word = AttributedString("Live")
         word.accessibilitySpeechPhoneticNotation = "laɪv"
-        return Text(word + AttributedString(rest))
+        return Text(word)
     }
 
     /// The live switch's red: the Dark Room's safelight family.
