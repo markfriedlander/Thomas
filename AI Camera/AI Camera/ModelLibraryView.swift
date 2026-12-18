@@ -58,6 +58,15 @@ struct ModelLibraryView: View {
 
     var body: some View {
         List {
+            // Memory, said plainly at the top, warned (never hidden) under 8 GB (Mark, 2026-12-16).
+            Section {
+                Label {
+                    Text(GettingStarted.memoryLine).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: GettingStarted.underRecommendedMemory ? "exclamationmark.triangle.fill" : "memorychip")
+                        .foregroundStyle(GettingStarted.underRecommendedMemory ? Color.orange : Color.secondary)
+                }
+            }
             ForEach([ModelJob.seeing, ModelJob.drawing], id: \.self) { job in
                 Section {
                     ForEach(catalog.models(for: job)) { model in

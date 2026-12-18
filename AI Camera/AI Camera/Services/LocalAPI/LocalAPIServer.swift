@@ -546,11 +546,17 @@ extension LocalAPIServer {
             GettingStarted.shotDeveloped()
             return (200, json(["action": "nudge", "shown": GettingStarted.nudgeShown,
                                "message": "Asked for the nudge as a developed shot would (it shows only once, and only with no hand)."]))
+        case "pretend-memory":
+            // X-GB: pretend this device has that much memory (0 = the real amount), to see the small-device notes.
+            let gb = Double(req.headers["x-gb"] ?? "0") ?? 0
+            GettingStarted.pretendMemory(gb: gb)
+            return (200, json(["action": "pretend-memory", "memoryGB": GettingStarted.memoryGB,
+                               "underRecommendedMemory": GettingStarted.underRecommendedMemory]))
         case "download":
             AntennaUIBridge.shared.tapHandDownload = true
             return (200, json(["action": "download", "message": "Tapped Download on the hand's setup: its license is showing."]))
         default:
-            return (400, #"{"error":"Pass X-Action: reset | nudge | download"}"#)
+            return (400, #"{"error":"Pass X-Action: reset | nudge | download | pretend-memory (X-GB)"}"#)
         }
     }
 

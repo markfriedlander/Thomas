@@ -684,12 +684,16 @@ struct PreferencesView: View {
                 // The way back to the hand's setup for anyone who skipped it (Mark, 2026-12-16), first on the page
                 // until a hand is installed: lower down, among the other doors, it had to be scrolled to (Mark,
                 // 2026-12-17: "it wasn't super obvious"). The same steps the welcome and the nudge open.
-                if !GettingStarted.anyHandInstalled {
+                if !GettingStarted.anyHandInstalled || GettingStarted.needsEye {
                     PrefCard(padding: false) {
                         // Closing the setup closes Preferences too: "Start shooting" means the camera (Mark,
                         // 2026-12-17: it had gone back to Preferences).
                         NavigationLink { HandSetupView(onClose: { dismiss() }) } label: {
-                            doorRow(title: "Set up the hand", subtitle: "Download a hand, and Thomas draws the third frame of every shot")
+                            if GettingStarted.needsEye {
+                                doorRow(title: "Set up the eye and hand", subtitle: "Apple's eye can't look here: download an eye, then a hand")
+                            } else {
+                                doorRow(title: "Set up the hand", subtitle: "Download a hand, and Thomas draws the third frame of every shot")
+                            }
                         }
                         .buttonStyle(.plain)
                     }
