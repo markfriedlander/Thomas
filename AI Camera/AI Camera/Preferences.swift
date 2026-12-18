@@ -705,6 +705,16 @@ struct PreferencesView: View {
                 // Hidden from VoiceOver: the rows below open the same pages, so each page was two buttons
                 // (VoiceOver walk, 2026-12-18; Mark kept the tiles for sight).
                 lastShotFrames.accessibilityHidden(true)
+                    // In their place, one line of information (not a button) with what the eye said about the last shot:
+                    // the eye tile used to read it, and hiding the tiles took it away (Mark, 2026-12-18: "Totally agree").
+                    .overlay {
+                        if let words = lastShot?.words, !words.isEmpty {
+                            Color.clear
+                                .accessibilityElement()
+                                .accessibilityLabel("Your last shot: \(words)")
+                                .accessibilityAddTraits(.isStaticText)
+                        }
+                    }
                 Text("YOUR CAMERA, AS IT IS SET NOW")
                     .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(.secondary)
                     .padding(.top, 4)
