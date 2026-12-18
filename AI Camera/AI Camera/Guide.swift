@@ -97,6 +97,7 @@ struct MarkdownView: View {
                 Text("\u{2022}")
                     .font(.system(size: bodyPointSize))
                     .foregroundColor(.secondary)
+                    .accessibilityHidden(true)   // VoiceOver: the item, not a separate "bullet" stop (walk, 2026-12-18)
                 inlineText(s)
                     .font(.system(size: bodyPointSize))
                     .lineSpacing(lineSpacing)
@@ -108,6 +109,7 @@ struct MarkdownView: View {
                     .font(.system(size: bodyPointSize))
                     .foregroundColor(.secondary)
                     .frame(minWidth: 24, alignment: .trailing)
+                    .accessibilityHidden(true)   // VoiceOver: no separate "1." stop; items are heard in order (walk, 2026-12-18)
                 inlineText(s)
                     .font(.system(size: bodyPointSize))
                     .lineSpacing(lineSpacing)
@@ -192,8 +194,14 @@ struct MarkdownView: View {
         )
     }
 
-    @ViewBuilder
+    /// Every Guide heading is a VoiceOver heading, so its rotor can move section by section through this long page (only
+    /// the page title was one; the VoiceOver walk, 2026-12-18).
     private func headingView(_ s: String, level: Int) -> some View {
+        headingText(s, level: level).accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder
+    private func headingText(_ s: String, level: Int) -> some View {
         switch level {
         case 1:
             inlineText(s).font(.system(size: 22 * sizeRatio, weight: .bold)).foregroundColor(.primary).padding(.top, 4)
