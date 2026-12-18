@@ -172,8 +172,10 @@ struct CameraView: View {
                     // not buttons: the capture screen stays viewfinder and shutter.
                     .simultaneousGesture(focusGesture)
                     // The gestures, for VoiceOver (accessibility review, 2026-11-15): swipe up or down to
-                    // zoom, and actions to focus on the middle or hand focus back to the camera.
-                    .accessibilityElement(children: .contain)
+                    // zoom, and actions to focus on the middle or hand focus back to the camera. One element, not a
+                    // container: as a container ("contain") VoiceOver never stopped on it, so the zoom and the focus
+                    // actions were out of reach (the VoiceOver walk, 2026-12-18).
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Viewfinder")
                     .accessibilityValue("Zoom \(Self.appleZoomLabel(lens.displayZoom))")
                     .accessibilityAdjustableAction { direction in

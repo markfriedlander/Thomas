@@ -293,9 +293,15 @@ final class ThomasAuditTests: XCTestCase {
         do {
             try service.enable()
             defer { try? service.disable() }
-            RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+            RunLoop.current.run(until: Date().addingTimeInterval(2.0))
             var stops: [[String: Any]] = []
-            let first = try service.currentSpeech().utterance
+            var first = try service.currentSpeech().utterance
+            // VoiceOver's own "VoiceOver on" can stand in the first stop's place (the live warning's title went
+            // missing that way, 2026-12-18): wait it out and read the first stop again.
+            if first.hasPrefix("VoiceOver on") {
+                RunLoop.current.run(until: Date().addingTimeInterval(2.0))
+                first = try service.currentSpeech().utterance
+            }
             stops.append(["step": 0, "utterance": first])
             var previous = first
             for index in 1...60 {
@@ -430,6 +436,10 @@ final class ThomasAuditTests: XCTestCase {
         } catch {
             return fail("audit-failed", "\(error)")
         }
+        // Still the same screen after the audit? (An audit that moved the screen would have read two screens.)
+        out.proofAfterAudit = proofHolds(route, in: app)
+        if out.proofAfterAudit != true { return fail("wrong-screen", "the proof no longer held after the audit") }
+        // After the proof check: walking a long page with VoiceOver scrolls it (About failed its proof that way, 2026-12-18).
         // The spoken script (2026-12-18, from Hal 4's testVoiceOverWalk): with VoiceOver on, step forward from the first
         // stop and record what VoiceOver says at each, until it comes round to the start (or 60 stops). Read-only:
         // moving VoiceOver's cursor activates nothing. Asked for with --voiceover (THOMAS_VOICEOVER=1).
@@ -438,9 +448,6 @@ final class ThomasAuditTests: XCTestCase {
             try? attachJSON(walk, named: "voiceover-\(route.tag).json")
             Self.progress(["screen": route.tag, "voiceover": walk])
         }
-        // Still the same screen after the audit? (An audit that moved the screen would have read two screens.)
-        out.proofAfterAudit = proofHolds(route, in: app)
-        if out.proofAfterAudit != true { return fail("wrong-screen", "the proof no longer held after the audit") }
         out.status = "reached"
         return out
     }

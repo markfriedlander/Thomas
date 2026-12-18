@@ -378,6 +378,7 @@ struct HandSetupView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(includesEye ? "SETTING UP THOMAS" : "SETTING UP THE HAND").font(.headline.weight(.heavy)).tracking(2)
+                    .accessibilityAddTraits(.isHeader)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(role: .close) { close() }
@@ -433,6 +434,7 @@ struct HandSetupView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .combine)   // one stop, not three (the VoiceOver walk, 2026-12-18)
             stepLine("wifi", "Best on Wi-Fi.")
             if case .appleIntelligenceNotEnabled = GettingStarted.appleEye {
                 stepLine("gearshape", "Or turn on Apple Intelligence in Settings, and Thomas uses Apple's eye with nothing to download.")
@@ -492,6 +494,7 @@ struct HandSetupView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .combine)   // one stop, not three (the VoiceOver walk, 2026-12-18)
             stepLine("wifi", "Best on Wi-Fi.")
             stepLine("hourglass", "After it downloads, Thomas prepares it once, about a minute and a half. Keep Thomas open while he does.")
             stepLine("paintbrush.pointed", "Then drawing turns on, and every shot gets its third frame.")
