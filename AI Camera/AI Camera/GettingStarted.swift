@@ -207,13 +207,18 @@ private extension Text {
 /// and the setup's last step; nothing at all when the eye is fine.
 struct MissingEyeNote: View {
     @State private var settings = Settings.shared
+    @ObservedObject private var downloader = MLXModelDownloader.shared
 
     var body: some View {
         // Read through `settings.seer` so the note goes away the moment the eye changes.
         if case .mlx = settings.seer, let eye = GettingStarted.missingEye {
+            // Already on its way: say so, rather than "download it again" (seen on Mark's phone, 2026-12-17).
+            let arriving = downloader.downloadStates[eye.id]?.isDownloading == true
             VStack(alignment: .leading, spacing: 12) {
                 Label {
-                    Text("Your eye, \(eye.displayName), isn't on this device, so your shots will wait for it. Use Apple's eye, which is built in, or download \(eye.displayName) again in the Model Library.")
+                    Text(arriving
+                         ? "Your eye, \(eye.displayName), is downloading. Your shots will wait for it, or use Apple's eye, which is built in."
+                         : "Your eye, \(eye.displayName), isn't on this device, so your shots will wait for it. Use Apple's eye, which is built in, or download \(eye.displayName) again in the Model Library.")
                         .font(.subheadline).fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "eye.slash")
