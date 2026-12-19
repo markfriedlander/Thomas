@@ -528,10 +528,32 @@ final class LiveEye: NSObject {
                 string: line, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
             return
         }
-        unspoken += 1
         if phase == .looking { phase = .speaking }
-        voiceQueue.append((line, endsAt))
+        // One sentence per line, each knowing where it ends in the look's words: a description held until it was
+        // complete arrives here whole, and as one line it couldn't be cut short (walk, 2026-12-18: 25 s of old
+        // words while Mark moved on). `endsAt` 0 = not a look's words (a notice): one line.
+        let lines = endsAt > 0 ? Self.sentences(of: text, endingAt: endsAt) : [(line, 0)]
+        for (sentence, end) in lines {
+            unspoken += 1
+            voiceQueue.append((sentence, end))
+        }
         if !synth.isSpeaking && unspoken == voiceQueue.count { speakNextLine() }
+    }
+
+    /// `text`'s sentences, each with where it ends in the look's words (the text itself ends at `endingAt`).
+    static func sentences(of text: String, endingAt: Int) -> [(String, Int)] {
+        let chars = Array(text)
+        let base = endingAt - chars.count
+        var out: [(String, Int)] = []
+        var start = 0
+        for i in chars.indices where ".!?".contains(chars[i]) && (i + 1 == chars.count || chars[i + 1] == " ") {
+            let piece = String(chars[start...i]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !piece.isEmpty { out.append((piece, base + i + 1)) }
+            start = i + 1
+        }
+        let rest = String(chars[start...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rest.isEmpty { out.append((rest, endingAt)) }
+        return out
     }
 
     private func speakNextLine() {
