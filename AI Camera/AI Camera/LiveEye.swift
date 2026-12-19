@@ -96,6 +96,8 @@ final class LiveEye: NSObject {
         var alike: Double?         // held back: the share of meaningful words in common with the last spoken
         var words = ""
         var eye = ""               // which eye looked
+        /// Spoken words cut short because the view moved on: how many characters were heard (all are kept). nil = all.
+        var heardUpTo: Int?
     }
     private(set) var diary: [DiaryEntry] = []
     static let diaryCap = 2000
@@ -144,6 +146,11 @@ final class LiveEye: NSObject {
     /// Utterances queued and not yet finished, and who is waiting for them to finish.
     private var unspoken = 0
     private var allSpoken: CheckedContinuation<Void, Never>?
+    /// Thomas's own voice speaks one sentence at a time from this queue, so when the view moves on he can finish
+    /// the sentence he's in and drop the rest (Mark, 2026-12-18). Each line carries where it ends in the look's
+    /// words; `voicedUpTo` is where the line now being spoken ends: what will have been heard.
+    private var voiceQueue: [(line: String, endsAt: Int)] = []
+    private var voicedUpTo = 0
     /// Lines handed to VoiceOver and not yet finished (see `speak`), and how many ever were (for the antenna).
     private var announcing = 0
     private(set) var announced = 0
@@ -298,7 +305,7 @@ final class LiveEye: NSObject {
                 note(lastSaid.isEmpty ? .first : .spoke, change: change, lookSeconds: lastLookSeconds, words: said)
                 lastSaid = said; spokenPrint = print
             }
-            await waitUntilSpoken()
+            await speakWatching(since: print, entry: said.isEmpty ? nil : diary.first?.id)
             if slowed {
                 phase = .slowed
                 try? await Task.sleep(for: .seconds(15))
@@ -316,6 +323,7 @@ final class LiveEye: NSObject {
     /// eye cannot look at all. A block from Apple's filter is asked once more with the filter relaxed,
     /// as a shot's look is (`Eye.lookWithRetry`); a refusal is the machine's own answer and is spoken.
     private func describe(_ image: CGImage) async -> String? {
+        voicedUpTo = 0
         // A downloaded eye is the selected one: live looks through it (Mark, 2026-12-17/18).
         if case .mlx(let repoID) = Settings.shared.seer { return await describe(image, withDownloaded: repoID) }
         let readiness = Readiness.current
@@ -359,7 +367,7 @@ final class LiveEye: NSObject {
                 lastHeard = text
                 if holdUntilDone && Self.saysTheSame(text, as: lastSaid) { return Self.nothingNew }
                 words = text
-                speak(String(Array(text)[min(spokenUpTo, text.count)...]))
+                speak(String(Array(text)[min(spokenUpTo, text.count)...]), endsAt: text.count)
                 return text
             } catch let error as LanguageModelError {
                 switch error {
@@ -412,7 +420,7 @@ final class LiveEye: NSObject {
             lastHeard = text
             if holdUntilDone && Self.saysTheSame(text, as: lastSaid) { return Self.nothingNew }
             words = text
-            speak(String(Array(text)[min(streamSpokenUpTo, text.count)...]))
+            speak(String(Array(text)[min(streamSpokenUpTo, text.count)...]), endsAt: text.count)
             return text
         } catch MLXEyeError.notEnoughMemory(let message) {
             lastProblem = message; words = message; speak(message)
@@ -433,7 +441,7 @@ final class LiveEye: NSObject {
         for i in spoken..<(chars.count - 1) where ".!?".contains(chars[i]) && chars[i + 1] == " " {
             cut = i + 1
         }
-        if cut > spoken { speak(String(chars[spoken..<cut])) }
+        if cut > spoken { speak(String(chars[spoken..<cut]), endsAt: cut) }
         return cut
     }
 
@@ -503,7 +511,7 @@ final class LiveEye: NSObject {
 
     // MARK: The voice
 
-    private func speak(_ text: String) {
+    private func speak(_ text: String, endsAt: Int = 0) {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Speech off means silent, VoiceOver or not (Mark, 2026-12-17, with VoiceOver on: handing the words to
         // VoiceOver to say made the mute switch look broken). A VoiceOver user can touch the words to hear them.
@@ -520,11 +528,50 @@ final class LiveEye: NSObject {
                 string: line, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
             return
         }
-        let utterance = AVSpeechUtterance(string: line)
-        utterance.prefersAssistiveTechnologySettings = true
         unspoken += 1
         if phase == .looking { phase = .speaking }
+        voiceQueue.append((line, endsAt))
+        if !synth.isSpeaking && unspoken == voiceQueue.count { speakNextLine() }
+    }
+
+    private func speakNextLine() {
+        guard speaks else { everythingSpoken(); return }   // muted mid-description: the rest stays unsaid
+        guard !voiceQueue.isEmpty else { return }
+        let next = voiceQueue.removeFirst()
+        voicedUpTo = max(voicedUpTo, next.endsAt)
+        let utterance = AVSpeechUtterance(string: next.line)
+        utterance.prefersAssistiveTechnologySettings = true
         synth.speak(utterance)
+    }
+
+    /// The view moved on while Thomas was speaking: the sentence he's in finishes, the rest is dropped, and the
+    /// Diary keeps every word with a mark where hearing stopped (Mark, 2026-12-18: "keep all the words... mark
+    /// those words with a notation that explains where they were cut off"). Thomas's own voice only: lines given
+    /// to VoiceOver can't be taken back.
+    private func cutShort(entry: UUID?) {
+        let dropped = voiceQueue.count
+        guard dropped > 0 else { return }
+        voiceQueue.removeAll()
+        unspoken = max(0, unspoken - dropped)
+        if let entry, let i = diary.firstIndex(where: { $0.id == entry }), voicedUpTo < diary[i].words.count {
+            diary[i].heardUpTo = voicedUpTo
+        }
+        if unspoken == 0 { everythingSpoken() }
+    }
+
+    /// While Thomas speaks, keep checking the camera, so Signals stays live and a move cuts the old words short.
+    private func speakWatching(since print: [UInt8], entry: UUID?) async {
+        while unspoken > 0, !Task.isCancelled {
+            if let lens, let frame = await lens.liveFrame() {
+                let now = Self.thumbnail(frame)
+                nowPrint = now
+                if !voiceQueue.isEmpty && Self.difference(now, print) >= Self.stillBelow {
+                    cutShort(entry: entry)
+                }
+            }
+            if unspoken > 0 { try? await Task.sleep(for: .milliseconds(250)) }
+        }
+        await waitUntilSpoken()
     }
 
     private func waitUntilSpoken() async {
@@ -542,10 +589,11 @@ final class LiveEye: NSObject {
 
     private func utteranceEnded() {
         unspoken = max(0, unspoken - 1)
-        if unspoken == 0 { everythingSpoken() }
+        if unspoken == 0 { everythingSpoken() } else if !UIAccessibility.isVoiceOverRunning { speakNextLine() }
     }
 
     private func everythingSpoken() {
+        voiceQueue.removeAll()
         unspoken = 0
         announcing = 0
         allSpoken?.resume()
@@ -565,7 +613,7 @@ final class LiveEye: NSObject {
          "diary": diary.prefix(40).map { e -> [String: Any] in
              ["kind": e.kind.rawValue, "at": ISO8601DateFormatter().string(from: e.at), "count": e.count,
               "change": e.change as Any, "lookSeconds": e.lookSeconds as Any, "alike": e.alike as Any,
-              "words": e.words, "eye": e.eye]
+              "words": e.words, "eye": e.eye, "heardUpTo": e.heardUpTo as Any]
          }]
     }
     #endif

@@ -229,8 +229,10 @@ struct CameraView: View {
                 }
                 Spacer()
                 // Above the shutter, not at the top: the top row carries the status line.
-                if live.isOn && live.showsSignals { SignalsCard(live: live, onOpenDiary: { showingDiary = true }).padding(.bottom, 8) }
-                if live.isOn { liveWords }
+                if live.isOn {
+                    LiveCard(live: live, onOpenDiary: { showingDiary = true })
+                        .accessibilitySortPriority(35)   // the live words and their switches, right after Live (VoiceOver walk, 2026-12-18)
+                }
                 if lens.focusLocked { focusLockBanner }
                 zoomReadout
                 HStack(alignment: .bottom) {
@@ -462,52 +464,9 @@ struct CameraView: View {
     /// this is activated). Wording approved by Mark, 2026-12-16 ("I thought it was perfect").
     static let liveWarning = "Thomas will say what the camera sees, out loud, as you point it. He is sometimes wrong, and he sounds just as sure when he is. Don't rely on him where a mistake could hurt you, such as crossing a street, reading a medicine label, or finding your way."
 
-    /// The live eye's newest words, above the shutter, large, with the speaker switch beside them (Mark,
-    /// 2026-12-16: spoken by default; words only for quiet places, switchable without stopping). VoiceOver can
-    /// always reach them, to hear the last description again (they were hidden while Thomas spoke, which left
-    /// no way back to them: VoiceOver pass, 2026-12-17). VoiceOver doesn't read them as they change: with speech
-    /// on Thomas says them, and with speech off silence is what was asked for (Mark, 2026-12-17).
-    private var liveWords: some View {
-        VStack(spacing: 2) {
-        HStack(alignment: .center, spacing: 10) {
-            Text(live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .animation(.easeOut(duration: 0.2), value: live.words)
-            Button { live.speaks.toggle() } label: {
-                Image(systemName: live.speaks ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                    .font(.title3)
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Speak the words")
-            .accessibilityValue(live.speaks ? "On" : "Off")
-            .accessibilityAddTraits(.isToggle)
-        }
-        // Signals: open the curtain on what Thomas checks before he looks (off by default; Mark named it 2026-12-18).
-        Button { live.showsSignals.toggle() } label: {
-            Label("Signals", systemImage: live.showsSignals ? "waveform.path.ecg.rectangle.fill" : "waveform.path.ecg.rectangle")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.white.opacity(live.showsSignals ? 1 : 0.8))
-                .padding(.horizontal, 12).frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Signals")
-        .accessibilityValue(live.showsSignals ? "On" : "Off")
-        .accessibilityHint("Shows what Thomas checks before he looks")
-        .accessibilityAddTraits(.isToggle)
-        }
-        .accessibilitySortPriority(35)   // the live words and their switch, right after Live (VoiceOver walk, 2026-12-18)
-        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 8)
-        .frame(maxWidth: 600)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
-        .padding(.bottom, 14)
-    }
+    // The live eye's words and switches are `LiveCard` (LiveSignals.swift): spoken by default, words only for quiet
+    // places (Mark, 2026-12-16); VoiceOver can always reach them to hear the last description again, but doesn't
+    // read them as they change (Mark, 2026-12-17).
 
     /// Signals' grid: the squares that changed since Thomas last spoke, over the part of the picture they cover.
     @ViewBuilder

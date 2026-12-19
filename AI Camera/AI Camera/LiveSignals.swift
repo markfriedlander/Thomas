@@ -64,10 +64,109 @@ struct SignalsGrid: View {
     }
 }
 
-/// The change check: the score against the line, the two thumbnails, and the latest decisions.
-struct SignalsCard: View {
+/// The live card, above the shutter: the newest words, with the speaker and Signals switches. With Signals on, the
+/// same one card also carries Thomas's change check (one card, not two, so the viewfinder and its glowing squares
+/// stay in view: Mark, 2026-12-18, "we definitely wanna make sure that people could see the glow"). The words
+/// scroll, following the newest as they arrive, once they outgrow the card. In landscape the card keeps to one
+/// side, so the viewfinder isn't covered.
+struct LiveCard: View {
     let live: LiveEye
     var onOpenDiary: () -> Void
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var landscape: Bool { verticalSizeClass == .compact }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if live.showsSignals { SignalsCheck(live: live) }
+            words
+            controls
+        }
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
+        .frame(maxWidth: landscape ? 400 : 600)
+        .background(.black.opacity(live.showsSignals ? 0.7 : 0.55), in: RoundedRectangle(cornerRadius: 14))
+        .frame(maxWidth: .infinity, alignment: landscape ? .trailing : .center)
+        .padding(.bottom, 10)
+    }
+
+    private var shown: String {
+        live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words
+    }
+
+    private var wordsMaxHeight: CGFloat {
+        if landscape { return live.showsSignals ? 64 : 110 }
+        return live.showsSignals ? 110 : 190
+    }
+
+    /// The words: as they are when they fit, scrolling (to the newest) when they don't.
+    private var words: some View {
+        let text = Text(shown)
+            .font(live.showsSignals ? .body.weight(.semibold) : .title3.weight(.semibold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+        return ViewThatFits(in: .vertical) {
+            text
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        text
+                        Color.clear.frame(height: 1).id("newest")
+                    }
+                }
+                .scrollIndicators(.visible)
+                .onAppear { proxy.scrollTo("newest", anchor: .bottom) }
+                .onChange(of: live.words) { _, _ in proxy.scrollTo("newest", anchor: .bottom) }
+            }
+        }
+        .frame(maxHeight: wordsMaxHeight)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 4) {
+            Button { live.showsSignals.toggle() } label: {
+                Label("Signals", systemImage: live.showsSignals ? "waveform.path.ecg.rectangle.fill" : "waveform.path.ecg.rectangle")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white.opacity(live.showsSignals ? 1 : 0.8))
+                    .padding(.horizontal, 8).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Signals")
+            .accessibilityValue(live.showsSignals ? "On" : "Off")
+            .accessibilityHint("Shows what Thomas checks before he looks")
+            .accessibilityAddTraits(.isToggle)
+            if live.showsSignals {
+                Button(action: onOpenDiary) {
+                    Label("Diary", systemImage: "book.pages")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Every decision Thomas made, newest first")
+            }
+            Spacer()
+            Button { live.speaks.toggle() } label: {
+                Image(systemName: live.speaks ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    .font(.title3)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Speak the words")
+            .accessibilityValue(live.speaks ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
+        }
+    }
+}
+
+/// Thomas's change check, compact: the score and his verdict, the meter against the line, and the two gray
+/// squares he compares ("last" and "now": Mark, 2026-12-18).
+struct SignalsCheck: View {
+    let live: LiveEye
 
     private var score: Double? {
         guard let a = live.nowPrint, let b = live.spokenPrint else { return nil }
@@ -76,59 +175,50 @@ struct SignalsCard: View {
     }
 
     private var verdict: String {
-        guard let score else { return "Nothing to compare yet: his first look" }
-        return score < LiveEye.stillBelow ? "under the line, so he doesn't look" : "over the line, so he looks"
+        guard let score else { return "first look: nothing to compare yet" }
+        return score < LiveEye.stillBelow ? "under the line: he doesn't look" : "over the line: he looks"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("THOMAS'S CHANGE CHECK")
-                .font(.caption2.weight(.bold)).tracking(1.2).foregroundStyle(.white.opacity(0.75))
-                .accessibilityAddTraits(.isHeader)
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(score.map { String(format: "%.1f", $0) } ?? "–")
-                            .font(.system(size: 34, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.white)
-                        Text(verdict)
-                            .font(.footnote).foregroundStyle(.white.opacity(0.85))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    meter
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(score.map { String(format: "%.1f", $0) } ?? "–")
+                        .font(.system(size: 26, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                    Text(verdict)
+                        .font(.caption).foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(score.map {
-                    "Change \(String(format: "%.1f", $0)) against a line of \(Int(LiveEye.stillBelow)), \(verdict)."
-                } ?? verdict)
-                Spacer(minLength: 0)
-                thumbnails
+                meter
             }
-            recent
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(score.map {
+                "Change \(String(format: "%.1f", $0)) against a line of \(Int(LiveEye.stillBelow)), \(verdict)."
+            } ?? verdict)
+            thumbnail(live.spokenPrint, "last")
+            thumbnail(live.nowPrint, "now")
         }
-        .padding(14)
-        .frame(maxWidth: 600)
-        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
     }
 
     /// 0 (still) to 40 (new), the line at 20, a mark at the score (past 40 it sits at the end).
     private var meter: some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             GeometryReader { geo in
                 let w = geo.size.width
                 let line = w * LiveEye.stillBelow / 40
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.18)).frame(height: 6)
-                    Rectangle().fill(.white).frame(width: 2, height: 14).offset(x: line - 1)
+                    Capsule().fill(.white.opacity(0.18)).frame(height: 5)
+                    Rectangle().fill(.white).frame(width: 2, height: 12).offset(x: line - 1)
                     if let score {
                         Circle().fill(score < LiveEye.stillBelow ? Color.white : Color.orange)
-                            .frame(width: 12, height: 12)
-                            .offset(x: min(w, w * score / 40) - 6)
+                            .frame(width: 11, height: 11)
+                            .offset(x: min(w, w * score / 40) - 5.5)
                     }
                 }
-                .frame(height: 14)
+                .frame(height: 12)
             }
-            .frame(height: 14)
+            .frame(height: 12)
             HStack {
                 Text("0 still"); Spacer(); Text("line \(Int(LiveEye.stillBelow))"); Spacer(); Text("40 new")
             }
@@ -136,17 +226,8 @@ struct SignalsCard: View {
         }
     }
 
-    private var thumbnails: some View {
-        HStack(spacing: 8) {
-            thumbnail(live.spokenPrint, "when he last spoke")
-            thumbnail(live.nowPrint, "now")
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("The two tiny gray pictures he compares: when he last spoke, and now.")
-    }
-
     private func thumbnail(_ bytes: [UInt8]?, _ caption: String) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             Group {
                 if let bytes, let image = liveThumbnailImage(bytes) {
                     image.resizable()
@@ -154,33 +235,12 @@ struct SignalsCard: View {
                     Rectangle().fill(.white.opacity(0.08))
                 }
             }
-            .frame(width: 56, height: 56)
+            .frame(width: 44, height: 44)
             .overlay(Rectangle().stroke(.white.opacity(0.3), lineWidth: 0.5))
             Text(caption).font(.caption2).foregroundStyle(.white.opacity(0.75))
-                .multilineTextAlignment(.center).frame(width: 64)
         }
-    }
-
-    /// The last three decisions, and the way into the whole Diary.
-    private var recent: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(live.diary.filter { $0.kind != .liveOn && $0.kind != .liveOff }.prefix(3)) { entry in
-                HStack(spacing: 6) {
-                    Text(DiaryText.title(entry)).font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    Text(DiaryText.tags(entry)).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            Button(action: onOpenDiary) {
-                Text("Diary").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(.white.opacity(0.15), in: Capsule())
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Every decision Thomas made, newest first")
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(caption == "last" ? "The tiny gray picture from when he last spoke" : "The tiny gray picture of now")
     }
 }
 
@@ -208,6 +268,7 @@ enum DiaryText {
         default: break
         }
         if let s = e.lookSeconds { parts.append("look " + String(format: "%.1f", s) + " s") }
+        if e.heardUpTo != nil { parts.append("cut short: the view moved") }
         return parts.joined(separator: " · ")
     }
 
@@ -219,6 +280,20 @@ enum DiaryText {
         case .liveOff:  return ""
         default:        return e.words
         }
+    }
+
+    /// The entry's words. Cut short (the view moved on while he spoke): every word is kept, the part heard, then a
+    /// scissors (Hal's mark for a cut), then the rest, dimmed (Mark, 2026-12-18).
+    static func words(_ e: LiveEye.DiaryEntry) -> Text {
+        let all = detail(e)
+        guard let heard = e.heardUpTo, e.kind == .spoke || e.kind == .first, heard < e.words.count else {
+            return Text(all)
+        }
+        let chars = Array(e.words)
+        return Text(String(chars[..<heard])) + Text(" ") + Text(Image(systemName: "scissors"))
+            .foregroundStyle(.orange)
+            .accessibilityLabel("cut short here, the view moved")
+            + Text(" ") + Text(String(chars[heard...])).foregroundStyle(.secondary)
     }
 
     static func time(_ e: LiveEye.DiaryEntry) -> String {
@@ -246,8 +321,7 @@ struct DiaryView: View {
                             }
                             let tags = DiaryText.tags(entry)
                             if !tags.isEmpty { Text(tags).font(.caption).foregroundStyle(.secondary) }
-                            let detail = DiaryText.detail(entry)
-                            if !detail.isEmpty { Text(detail).font(.callout) }
+                            DiaryText.words(entry).font(.callout)
                         }
                         .padding(.vertical, 2)
                         .accessibilityElement(children: .combine)
