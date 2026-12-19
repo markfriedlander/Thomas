@@ -2084,7 +2084,7 @@ class MLXModelDownloader: ObservableObject {
                 )
                 state.message = safeToDelete
                     ? "Model was already deleted."
-                    : "Removed from Hal. Still downloaded in another app (Posey)."
+                    : "Removed from Thomas. Another app still uses it, so it stays on this device."   // was Hal's wording, copied over
                 self.downloadStates[modelID] = state
                 Task { await self.updateCacheSize() }
             }
