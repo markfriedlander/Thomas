@@ -934,6 +934,7 @@ struct ModelLicenseSheet: View {
     var tapWelcome = false
     var tapHandSetup = false
     var tapHandDownload = false
+    var tapDiary = false
     /// = tapping "The Thomas Guide" in Preferences (or a "?" card's "More in the guide" with a section).
     var tapGuide = false
     var guideSection: String? = nil

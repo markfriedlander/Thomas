@@ -573,11 +573,19 @@ extension LocalAPIServer {
             // The speaker switch beside the words: a tap toggles speaking (its button calls the same toggle).
             LiveEye.shared.speaks.toggle()
             return (200, json(["action": "speaker", "speaks": LiveEye.shared.speaks]))
+        case "signals":
+            // The Signals switch under the words: a tap toggles it (its button calls the same toggle).
+            LiveEye.shared.showsSignals.toggle()
+            return (200, json(["action": "signals", "showsSignals": LiveEye.shared.showsSignals]))
+        case "diary":
+            // The Diary button on the Signals card.
+            bridge.tapDiary = true
+            return (200, json(["action": "diary", "message": "Tapped Diary."]))
         case "start", "cancel":
             bridge.answerLiveWarning = action
             return (200, json(["action": action, "message": "Tapped \(action == "start" ? "Start" : "Cancel") on the live eye's warning."]))
         default:
-            return (400, #"{"error":"Pass X-Action: tap | start | cancel | speaker"}"#)
+            return (400, #"{"error":"Pass X-Action: tap | start | cancel | speaker | signals | diary"}"#)
         }
     }
 

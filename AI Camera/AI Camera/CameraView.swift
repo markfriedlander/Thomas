@@ -106,6 +106,7 @@ struct CameraView: View {
     /// (from the one-time nudge).
     @State private var showingWelcome = false
     @State private var showingHandSetup = false
+    @State private var showingDiary = false
 #if DEBUG
     /// Lets the antenna drive the Download → license → Accept flow: when it sets a model here, this
     /// screen presents that model's license sheet (see `AntennaUIBridge`). DEBUG-only: the bridge is
@@ -154,6 +155,7 @@ struct CameraView: View {
                     // to, so you frame for it — see `squareGuide`.
                     .overlay { squareGuide }
                     .overlay { focusSquare }
+                    .overlay { signalsGrid }
                     // Pinch to zoom, like every camera. The lens swap is the system's
                     // job, not ours — see `configure()`.
                     .gesture(
@@ -227,6 +229,7 @@ struct CameraView: View {
                 }
                 Spacer()
                 // Above the shutter, not at the top: the top row carries the status line.
+                if live.isOn && live.showsSignals { SignalsCard(live: live, onOpenDiary: { showingDiary = true }).padding(.bottom, 8) }
                 if live.isOn { liveWords }
                 if lens.focusLocked { focusLockBanner }
                 zoomReadout
@@ -265,6 +268,7 @@ struct CameraView: View {
         .macResizablePresentation(isPresented: $showingWelcome) {
             WelcomeView(onClose: { showingWelcome = false })
         }
+        .sheet(isPresented: $showingDiary) { DiaryView(live: live) }
         .macResizablePresentation(isPresented: $showingHandSetup) {
             NavigationStack { HandSetupView(onClose: { showingHandSetup = false }) }
         }
@@ -352,6 +356,9 @@ struct CameraView: View {
         // Human-parity: the getting-started screens, opened through the same state the welcome and the nudge use.
         .onChange(of: bridge.tapWelcome) { _, want in
             if want { showingWelcome = true; bridge.tapWelcome = false }
+        }
+        .onChange(of: bridge.tapDiary) { _, want in
+            if want { showingDiary = true; bridge.tapDiary = false }
         }
         .onChange(of: bridge.tapHandSetup) { _, want in
             if want { showingHandSetup = true; bridge.tapHandSetup = false }
@@ -461,6 +468,7 @@ struct CameraView: View {
     /// no way back to them: VoiceOver pass, 2026-12-17). VoiceOver doesn't read them as they change: with speech
     /// on Thomas says them, and with speech off silence is what was asked for (Mark, 2026-12-17).
     private var liveWords: some View {
+        VStack(spacing: 2) {
         HStack(alignment: .center, spacing: 10) {
             Text(live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words)
                 .font(.title3.weight(.semibold))
@@ -480,11 +488,34 @@ struct CameraView: View {
             .accessibilityValue(live.speaks ? "On" : "Off")
             .accessibilityAddTraits(.isToggle)
         }
+        // Signals: open the curtain on what Thomas checks before he looks (off by default; Mark named it 2026-12-18).
+        Button { live.showsSignals.toggle() } label: {
+            Label("Signals", systemImage: live.showsSignals ? "waveform.path.ecg.rectangle.fill" : "waveform.path.ecg.rectangle")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white.opacity(live.showsSignals ? 1 : 0.8))
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Signals")
+        .accessibilityValue(live.showsSignals ? "On" : "Off")
+        .accessibilityHint("Shows what Thomas checks before he looks")
+        .accessibilityAddTraits(.isToggle)
+        }
         .accessibilitySortPriority(35)   // the live words and their switch, right after Live (VoiceOver walk, 2026-12-18)
         .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 8)
         .frame(maxWidth: 600)
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
         .padding(.bottom, 14)
+    }
+
+    /// Signals' grid: the squares that changed since Thomas last spoke, over the part of the picture they cover.
+    @ViewBuilder
+    private var signalsGrid: some View {
+        if live.isOn, live.showsSignals, let now = live.nowPrint, let then = live.spokenPrint,
+           let rect = lens.pictureRectInPreview {
+            SignalsGrid(changes: LiveEye.squareChanges(now, then), rect: rect, mirrored: lens.previewMirrored)
+        }
     }
 
     private var preferencesButton: some View {

@@ -555,6 +555,13 @@ final class Lens: NSObject {
         frameTap.cancelPending()
     }
 
+    /// Where the whole picture (and so each live frame) lies in the viewfinder, in its points, by Apple's own
+    /// conversion; and whether the viewfinder shows it mirrored (the front camera). For Signals' grid.
+    var pictureRectInPreview: CGRect? {
+        previewLayer.map { $0.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1)) }
+    }
+    var previewMirrored: Bool { previewLayer?.connection?.isVideoMirrored ?? false }
+
     /// The newest frame from the preview stream, upright; nil when the tap is closed.
     func liveFrame() async -> CGImage? {
         guard isTappingFrames else { return nil }
