@@ -114,6 +114,37 @@ nonisolated struct MLXVLMEye: Sendable {
         }
     }
 
+    /// One live look (the live eye, when a downloaded eye is the selected one: Mark, 2026-12-17/18, "worth trying";
+    /// Thomas is for learning the gap, so a slower eye is a fair trade). The same model, sampler and the person's own
+    /// Layer 2 as a shot; Layer 1 is live's own. The text so far goes to `onText` as it streams, so finished sentences
+    /// are spoken while the rest is still being written; `onText` returning false stops the look (live turned off).
+    /// Runs in the model lane, so it never overlaps a shot's or a preparation's model. Returns the whole text, or nil
+    /// when the look stopped (live off, or Thomas left the front); a load or generation error is thrown.
+    func liveLook(at image: CGImage, layerOne: String,
+                  onText: @escaping @MainActor @Sendable (String) -> Bool) async throws -> String? {
+        let repoID = repoID, systemPrompt = systemPrompt, temperature = temperature
+        let result: Result<String?, Error> = await ModelLane.shared.run("live look") {
+            do {
+                let container = try await MLXEyeLoader.shared.container(for: repoID)
+                let session = ChatSession(
+                    container,
+                    instructions: PromptLayers.compose(layerOne: layerOne, userPrompt: systemPrompt),
+                    generateParameters: SamplerRecipe.forRepo(repoID).parameters(temperature: temperature))
+                var out = ""
+                for try await chunk in session.streamResponse(to: "Describe what you see.",
+                                                              images: [.ciImage(CIImage(cgImage: image))]) {
+                    out += chunk
+                    let keepGoing = await onText(out)
+                    if !keepGoing || !ForegroundGate.mayRunGPU { return .success(nil) }
+                }
+                return .success(out)
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try result.get()
+    }
+
     /// Ask, and collect the reply as it streams, stopping at the next word piece once the app may no longer
     /// run GPU work (ForegroundGate: on a phone, as soon as the screen starts to lock). If Thomas comes
     /// straight back (a glance at Control Center), ask again from the start with a fresh session, as many

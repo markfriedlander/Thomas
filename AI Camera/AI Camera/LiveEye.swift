@@ -16,12 +16,13 @@
 //
 //  THE RHYTHM. Look, speak, and look again only when the speaking is done. So the voice never falls
 //  behind the camera: whatever Thomas says is about what the camera saw a moment ago, never a backlog.
-//  Each look after the first is told what was said last, and asked for what is new, so moving the
-//  camera brings news and holding it still doesn't bring the same paragraph again.
+//  Every look is a fresh look (the eye is never shown its last words: that anchored it, 2026-12-17); Thomas
+//  himself skips a look when the picture hasn't moved, and holds back words too like the last ones.
 //
-//  THE EYE. Apple's, for this prototype: built in, nothing to load between looks, and it streams, so
-//  the first sentence is spoken while the rest is still being written. It runs on the device (Thomas
-//  asks only for `SystemLanguageModel`; see PrivacyMonitor.swift's history). The user's system prompt
+//  THE EYE. The selected one (Mark, 2026-12-17/18). Apple's is built in, has nothing to load between looks, and
+//  streams, so the first sentence is spoken while the rest is still being written. A downloaded eye (Qwen,
+//  SmolVLM2) streams too, through the model lane, and is slower: a fair trade, since Thomas is for learning how
+//  machines see, and anyone who wants speed can choose another eye. All run on the device. The user's system prompt
 //  and temperature still apply; only the locked first line differs, asking for one or two short
 //  sentences because listening is slower than reading.
 //
@@ -68,8 +69,49 @@ final class LiveEye: NSObject {
     /// hadn't changed enough. For the antenna, and to tune `stillBelow`.
     private(set) var lastChange: Double?
     private(set) var stillSkips = 0
-    /// The thumbnail of the frame Thomas last spoke about (or last found nothing new in).
-    private var spokenPrint: [UInt8]?
+    /// The thumbnail of the frame Thomas last spoke about (or last found nothing new in): "when he last spoke" in
+    /// Signals. And the newest frame's: "now".
+    private(set) var spokenPrint: [UInt8]?
+    private(set) var nowPrint: [UInt8]?
+
+    /// Show Signals: what Thomas checks before he looks and speaks (the change score against the line, the two
+    /// thumbnails he compares, his latest decisions). Off by default (mockup, 2026-12-17; Mark named it 2026-12-18:
+    /// "Signals... Thomas is kind of an instrument"). Remembered.
+    var showsSignals: Bool = UserDefaults.standard.bool(forKey: "liveShowsSignals") {
+        didSet { UserDefaults.standard.set(showsSignals, forKey: "liveShowsSignals") }
+    }
+
+    /// The Diary: every decision the live eye made, newest first, including the times it chose to stay quiet and
+    /// why (Mark, 2026-12-18: "a diary basically of everything that was seen... the coolest part"). Kept while
+    /// Thomas runs, across turning live off and on; a run of skips is one entry. Capped, oldest dropped.
+    struct DiaryEntry: Identifiable, Sendable {
+        enum Kind: String, Sendable { case liveOn, liveOff, first, spoke, skipped, heldBack, problem, cooling }
+        let id = UUID()
+        let kind: Kind
+        let at: Date
+        var until: Date            // a run of skips: when the last one was
+        var count = 1              // skips in the run
+        var change: Double?        // how much the picture had changed (0 to 255), when it was measured
+        var lookSeconds: Double?   // frame to the end of the words
+        var alike: Double?         // held back: the share of meaningful words in common with the last spoken
+        var words = ""
+        var eye = ""               // which eye looked
+    }
+    private(set) var diary: [DiaryEntry] = []
+    static let diaryCap = 2000
+
+    private func note(_ kind: DiaryEntry.Kind, change: Double? = nil, lookSeconds: Double? = nil,
+                      alike: Double? = nil, words: String = "") {
+        let now = Date()
+        if kind == .skipped, var last = diary.first, last.kind == .skipped {
+            last.count += 1; last.until = now; last.change = change
+            diary[0] = last
+            return
+        }
+        diary.insert(DiaryEntry(kind: kind, at: now, until: now, change: change, lookSeconds: lookSeconds,
+                                alike: alike, words: words, eye: Settings.shared.seer.name), at: 0)
+        if diary.count > Self.diaryCap { diary.removeLast(diary.count - Self.diaryCap) }
+    }
 
     /// Speak the words aloud (the default), or only show them (Mark, 2026-12-16: "a silent version where the
     /// words are printed to screen but not said out loud... useful in some environments"). Remembered.
@@ -140,7 +182,9 @@ final class LiveEye: NSObject {
         stillSkips = 0
         announced = 0
         spokenPrint = nil
+        nowPrint = nil
         announcedSlowing = false
+        note(.liveOn)
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
         UIApplication.shared.isIdleTimerDisabled = true
         // Spoken audio: plays with the ring switch on silent (someone relying on it needs to hear it),
@@ -164,6 +208,7 @@ final class LiveEye: NSObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         phase = .off
         words = ""
+        note(.liveOff)
         DarkRoomWorker.shared.holdForLive(false)   // develop what waited
     }
 
@@ -183,6 +228,7 @@ final class LiveEye: NSObject {
                     // must not keep Thomas quiet (the warm test, 2026-12-18: the panel stayed empty after cooling).
                     spokenPrint = nil
                     lastSaid = ""
+                    note(.cooling, words: "The phone is too hot. I'll keep looking when it cools.")
                     speak("The phone is too hot. I'll keep looking when it cools.")
                     await waitUntilSpoken()
                 }
@@ -207,11 +253,15 @@ final class LiveEye: NSObject {
             // white cord, a brown cloth, and a mottled countertop", and each counted as new (Mark, 2026-12-17,
             // phone lying still). Not looking also saves the heat of a look.
             let print = Self.thumbnail(frame)
+            nowPrint = print
+            var change: Double?
             if let spokenPrint {
-                let change = Self.difference(print, spokenPrint)
-                lastChange = change
-                if change < Self.stillBelow {
+                let measured = Self.difference(print, spokenPrint)
+                change = measured
+                lastChange = measured
+                if measured < Self.stillBelow {
                     stillSkips += 1
+                    note(.skipped, change: measured)
                     phase = slowed ? .slowed : .looking
                     try? await Task.sleep(for: .seconds(slowed ? 15 : 1))
                     continue
@@ -220,8 +270,9 @@ final class LiveEye: NSObject {
             phase = .looking
             let started = Date()
             guard let said = await describe(frame) else {
-                // Apple's eye can't look at all (Apple Intelligence off, or not on this device): it has
-                // said why; nothing will change by trying again.
+                // The eye can't look at all (Apple Intelligence off or not on this device; a downloaded eye
+                // missing or too big for the memory free): it has said why; nothing will change by trying again.
+                note(.problem, change: change, words: lastProblem ?? "")
                 await waitUntilSpoken()
                 stop()
                 return
@@ -230,6 +281,8 @@ final class LiveEye: NSObject {
             lastLookSeconds = Date().timeIntervalSince(started)
             looks += 1
             if Self.isNothingNew(said) {
+                note(.heldBack, change: change, lookSeconds: lastLookSeconds,
+                     alike: Self.likeness(lastHeard, lastSaid), words: lastHeard)
                 // The scene hasn't changed: say nothing, keep the last words on screen, look again after a
                 // short rest (a still scene needn't be looked at as fast as a moving one).
                 quietLooks += 1
@@ -238,7 +291,13 @@ final class LiveEye: NSObject {
                 try? await Task.sleep(for: .seconds(slowed ? 15 : 1.5))
                 continue
             }
-            if !said.isEmpty { lastSaid = said; spokenPrint = print }
+            if said.isEmpty {
+                note(.problem, change: change, lookSeconds: lastLookSeconds, words: lastProblem ?? "The eye said nothing.")
+            } else {
+                // First words since live was turned on (or since it cooled down and began afresh).
+                note(lastSaid.isEmpty ? .first : .spoke, change: change, lookSeconds: lastLookSeconds, words: said)
+                lastSaid = said; spokenPrint = print
+            }
             await waitUntilSpoken()
             if slowed {
                 phase = .slowed
@@ -257,6 +316,8 @@ final class LiveEye: NSObject {
     /// eye cannot look at all. A block from Apple's filter is asked once more with the filter relaxed,
     /// as a shot's look is (`Eye.lookWithRetry`); a refusal is the machine's own answer and is spoken.
     private func describe(_ image: CGImage) async -> String? {
+        // A downloaded eye is the selected one: live looks through it (Mark, 2026-12-17/18).
+        if case .mlx(let repoID) = Settings.shared.seer { return await describe(image, withDownloaded: repoID) }
         let readiness = Readiness.current
         guard readiness.isReady else {
             lastProblem = readiness.explanation
@@ -322,6 +383,46 @@ final class LiveEye: NSObject {
         return ""
     }
 
+    /// Characters of the current downloaded-eye look already spoken (the stream's callback updates it).
+    private var streamSpokenUpTo = 0
+
+    /// One look through a downloaded eye (Qwen, SmolVLM2): the same rules as Apple's eye above. Words stream in and
+    /// each finished sentence is spoken; after the first look they are held until complete and spoken only if new.
+    /// There is no filter to block or relax; a refusal arrives as the model's own words. Returns nil (live stops)
+    /// only when the eye can't be used at all (not downloaded, or not enough memory to load it).
+    private func describe(_ image: CGImage, withDownloaded repoID: String) async -> String? {
+        guard Seer.mlx(repoID: repoID).isAvailable else {
+            let why = "The selected eye isn't downloaded. Choose an eye in Preferences."
+            lastProblem = why; words = why; speak(why)
+            return nil
+        }
+        let settings = Settings.shared
+        let eye = MLXVLMEye(repoID: repoID, systemPrompt: settings.systemPrompt, temperature: settings.temperature)
+        let holdUntilDone = !lastSaid.isEmpty
+        streamSpokenUpTo = 0
+        do {
+            let text = try await eye.liveLook(at: image, layerOne: Self.liveLayerOne) { [weak self] text in
+                guard let self, self.isOn else { return false }
+                if holdUntilDone { return true }
+                self.words = text
+                self.streamSpokenUpTo = self.speakFinishedSentences(of: text, from: self.streamSpokenUpTo)
+                return true
+            }
+            guard let text else { return "" }   // stopped mid-look: live turned off, or Thomas left the front
+            lastHeard = text
+            if holdUntilDone && Self.saysTheSame(text, as: lastSaid) { return Self.nothingNew }
+            words = text
+            speak(String(Array(text)[min(streamSpokenUpTo, text.count)...]))
+            return text
+        } catch MLXEyeError.notEnoughMemory(let message) {
+            lastProblem = message; words = message; speak(message)
+            return nil
+        } catch {
+            lastProblem = "\(error)"
+            return ""
+        }
+    }
+
     /// Speak every sentence that has finished since `spoken` (a count of characters), and return the new
     /// count. A sentence has finished when its end mark is followed by a space, so "4.9" mid-number and a
     /// last sentence still being written are left for later.
@@ -378,14 +479,26 @@ final class LiveEye: NSObject {
     /// Whether a new description says substantially what the last one said: the share of their meaningful
     /// words (three letters or more, not "see"/"the"/"and"...) they have in common, 0.6 or more. Measured on
     /// the phone 2026-12-16: the still countertop's three looks shared almost every such word.
-    static func saysTheSame(_ new: String, as old: String) -> Bool {
+    static func saysTheSame(_ new: String, as old: String) -> Bool { likeness(new, old) >= 0.6 }
+
+    /// The share (0 to 1) of meaningful words two descriptions have in common, shown in the Diary as "N% alike".
+    static func likeness(_ new: String, _ old: String) -> Double {
         func words(_ s: String) -> Set<String> {
             let skip: Set<String> = ["see", "the", "and", "with", "are", "its", "this", "that", "there", "from", "into", "has", "have"]
             return Set(s.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 && !skip.contains($0) })
         }
         let a = words(new), b = words(old)
-        guard !a.isEmpty, !b.isEmpty else { return false }
-        return Double(a.intersection(b).count) / Double(a.union(b).count) >= 0.6
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        return Double(a.intersection(b).count) / Double(a.union(b).count)
+    }
+
+    /// Each of the 256 squares' own change (0 to 255), on the same terms as `difference`: what Signals lights up.
+    static func squareChanges(_ a: [UInt8], _ b: [UInt8]) -> [Double] {
+        guard a.count == b.count, !a.isEmpty else { return [] }
+        let n = Double(a.count)
+        let meanA = a.reduce(0.0) { $0 + Double($1) } / n
+        let meanB = b.reduce(0.0) { $0 + Double($1) } / n
+        return a.indices.map { abs((Double(a[$0]) - meanA) - (Double(b[$0]) - meanB)) }
     }
 
     // MARK: The voice
@@ -445,7 +558,15 @@ final class LiveEye: NSObject {
         ["on": isOn, "phase": phase.rawValue, "words": words, "looks": looks, "quietLooks": quietLooks, "speaks": speaks,
          "lastLookSeconds": lastLookSeconds as Any, "lastHeard": lastHeard, "announced": announced, "lastChange": lastChange as Any, "stillSkips": stillSkips,
          "voiceOverRunning": UIAccessibility.isVoiceOverRunning, "lastProblem": lastProblem as Any,
-         "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false]
+         "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false,
+         "eye": Settings.shared.seer.token, "showsSignals": showsSignals,
+         "spokenPrint": spokenPrint.map { $0.map(Int.init) } as Any, "nowPrint": nowPrint.map { $0.map(Int.init) } as Any,
+         "diaryCount": diary.count,
+         "diary": diary.prefix(40).map { e -> [String: Any] in
+             ["kind": e.kind.rawValue, "at": ISO8601DateFormatter().string(from: e.at), "count": e.count,
+              "change": e.change as Any, "lookSeconds": e.lookSeconds as Any, "alike": e.alike as Any,
+              "words": e.words, "eye": e.eye]
+         }]
     }
     #endif
 }
