@@ -282,7 +282,7 @@ struct CameraView: View {
         // "Before you start", not "Live eye": an alert's title ignores pronunciation hints, and VoiceOver read it as
         // "liv eye" (Mark, 2026-12-17, who chose to keep LIVE and retitle the warning; its text is unchanged).
         .alert("Before you start", isPresented: $showingLiveWarning) {
-            Button("Start") { Self.liveWarningShown(); live.start(with: lens) }
+            Button("Start") { Self.liveWarningShown(); live.start(with: lens, place: place) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(Self.liveWarning)
@@ -357,7 +357,7 @@ struct CameraView: View {
         .onChange(of: bridge.answerLiveWarning) { _, answer in
             guard let answer else { return }
             showingLiveWarning = false
-            if answer == "start" { Self.liveWarningShown(); live.start(with: lens) }
+            if answer == "start" { Self.liveWarningShown(); live.start(with: lens, place: place) }
             bridge.answerLiveWarning = nil
         }
         // Human-parity: the getting-started screens, opened through the same state the welcome and the nudge use.
@@ -471,7 +471,7 @@ struct CameraView: View {
     /// agreed to (Mark, 2026-12-18: every time, it gets tapped past; "how about once every few months?"). The date
     /// is a plain number in UserDefaults, so a test can launch with `-liveWarningShownAt 0` to make it due.
     private func turnOnLive() {
-        if Self.liveWarningDue { showingLiveWarning = true } else { live.start(with: lens) }
+        if Self.liveWarningDue { showingLiveWarning = true } else { live.start(with: lens, place: place) }
     }
 
     static let liveWarningEvery: TimeInterval = 90 * 24 * 60 * 60

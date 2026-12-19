@@ -18,6 +18,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 // ==== LEGO START: 46 Signals And The Diary (The Live Eye, Curtain Open) ====
 
@@ -325,45 +326,129 @@ enum DiaryText {
     }
 }
 
-/// The whole Diary, newest first. It fills as Thomas keeps looking.
+/// The whole Diary, newest first. It fills as Thomas keeps looking. A sheet from the Signals card (`standalone`,
+/// with its own Done), or a page pushed from the Preferences front.
 struct DiaryView: View {
     let live: LiveEye
+    var standalone = true
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmingStopKeeping = false
+    @State private var confirmingClear = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(live.diary) { entry in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(DiaryText.title(entry)).font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text(DiaryText.time(entry)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            let tags = DiaryText.tags(entry)
-                            if !tags.isEmpty { Text(tags).font(.caption).foregroundStyle(.secondary) }
-                            DiaryText.words(entry).font(.callout)
-                        }
-                        .padding(.vertical, 2)
-                        .accessibilityElement(children: .combine)
+        if standalone {
+            NavigationStack {
+                list.toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+            }
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
+        List {
+            Section {
+                Toggle("Keep the diary", isOn: Binding(
+                    get: { live.keepsDiary },
+                    set: { on in if on { live.keepsDiary = true } else { confirmingStopKeeping = true } }))
+                if !live.diary.isEmpty {
+                    ShareLink(item: DiaryExport(entries: live.diary), preview: SharePreview("Thomas's diary")) {
+                        Label("Export", systemImage: "square.and.arrow.up")
                     }
-                } header: {
-                    Text("Every time Thomas checked, newest first, including the times he decided to say nothing, and why. Kept while Thomas is open.")
-                        .textCase(nil)
+                    Button("Clear the diary", role: .destructive) { confirmingClear = true }
                 }
+            } footer: {
+                Text(live.keepsDiary
+                     ? "Kept on this phone, and nowhere else. Export makes a plain text file you can share or save."
+                     : "Kept while Thomas is open. Turn on Keep to save it on this phone.")
             }
-            .overlay {
-                if live.diary.isEmpty {
-                    Text("Nothing yet. Turn on Live and point the camera.").foregroundStyle(.secondary)
+            Section {
+                ForEach(live.diary) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(DiaryText.title(entry)).font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Text(DiaryText.time(entry)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        let tags = DiaryText.tags(entry)
+                        if !tags.isEmpty { Text(tags).font(.caption).foregroundStyle(.secondary) }
+                        DiaryText.words(entry).font(.callout)
+                        if let place = entry.place, entry.kind == .liveOn {
+                            Text(place).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .accessibilityElement(children: .combine)
                 }
-            }
-            .navigationTitle("Diary")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            } header: {
+                Text("Every time Thomas checked, newest first, including the times he decided to say nothing, and why.")
+                    .textCase(nil)
             }
         }
+        .overlay {
+            if live.diary.isEmpty {
+                Text("Nothing yet. Turn on Live and point the camera.").foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Diary")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Stop keeping the diary?", isPresented: $confirmingStopKeeping, titleVisibility: .visible) {
+            Button("Stop keeping", role: .destructive) { live.keepsDiary = false }
+        } message: {
+            Text("What's saved on this phone is deleted. This session's entries stay until Thomas closes.")
+        }
+        .confirmationDialog("Clear the diary?", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { live.clearDiary() }
+        } message: {
+            Text(live.keepsDiary ? "Every entry is deleted, including what's saved on this phone." : "Every entry is deleted.")
+        }
+    }
+}
+
+/// The Diary as a plain text file, made when it is shared (not before): oldest first, as a diary is read, a heading
+/// for each day, skips one line per run, the numbers as short tags, the place when it changes, and a cut-short
+/// description whole, with ✂ where hearing stopped. No pictures: live keeps none (Mark, 2026-12-18).
+struct DiaryExport: Transferable {
+    let entries: [LiveEye.DiaryEntry]
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { export in
+            let name = "Thomas Diary " + Date().formatted(.iso8601.year().month().day()) + ".txt"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            try export.text.write(to: url, atomically: true, encoding: .utf8)
+            return SentTransferredFile(url)
+        }
+    }
+
+    var text: String {
+        var out = "Thomas's diary\nExported " + Date().formatted(date: .long, time: .shortened) + "\n"
+        var day = ""
+        var lastPlace: String?
+        for e in entries.reversed() {
+            let thisDay = e.at.formatted(date: .long, time: .omitted)
+            if thisDay != day { day = thisDay; out += "\n" + day + "\n" }
+            var line = DiaryText.time(e) + " · " + DiaryText.title(e)
+            let tags = DiaryText.tags(e)
+            if !tags.isEmpty { line += " · " + tags }
+            if e.kind == .liveOn { line += " · the eye: " + e.eye }
+            if let place = e.place, place != lastPlace { line += " · " + place; lastPlace = place }
+            out += line + "\n"
+            switch e.kind {
+            case .first, .spoke, .heldBack, .problem, .cooling:
+                if !e.words.isEmpty {
+                    if let heard = e.heardUpTo, heard < e.words.count {
+                        let chars = Array(e.words)
+                        out += String(chars[..<heard]) + " ✂ " + String(chars[heard...]) + "\n"
+                    } else {
+                        out += e.words + "\n"
+                    }
+                }
+            default: break
+            }
+        }
+        return out
     }
 }
 

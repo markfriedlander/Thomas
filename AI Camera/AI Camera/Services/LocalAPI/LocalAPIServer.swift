@@ -324,6 +324,21 @@ extension LocalAPIServer {
         case ("POST", "/darkroom"):  return await handleDarkroomAction(req)
         // ── The live eye: read it, and press its button and its warning's buttons as a finger does. ──
         case ("GET",  "/live"):      return (200, json(LiveEye.shared.report))
+        case ("GET",  "/diary"):
+            // The Diary: whether it's kept, how many entries, and the export's text exactly as Share would write it.
+            let live = LiveEye.shared
+            return (200, json(["keeps": live.keepsDiary, "count": live.diary.count,
+                               "export": DiaryExport(entries: live.diary).text]))
+        case ("POST", "/diary"):
+            // X-Action: keep | unkeep (the switch; unkeep as after its confirmation) | clear (as after its confirmation).
+            let live = LiveEye.shared
+            switch (req.headers["x-action"] ?? "").lowercased() {
+            case "keep": live.keepsDiary = true
+            case "unkeep": live.keepsDiary = false
+            case "clear": live.clearDiary()
+            default: return (400, #"{"error":"X-Action: keep | unkeep | clear"}"#)
+            }
+            return (200, json(["keeps": live.keepsDiary, "count": live.diary.count]))
         case ("GET",  "/live/frame"):
             // The newest frame the live eye took, as a JPEG: compare it with a screenshot of the viewfinder.
             guard let frame = LiveEye.shared.lastFrame,

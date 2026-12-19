@@ -738,6 +738,13 @@ struct PreferencesView: View {
                     }
                     .buttonStyle(.plain)
                     Divider().overlay(Color.white.opacity(0.12))
+                    // The Dark Room's cousin: it keeps the shots' records, the Diary keeps Live's (Mark, 2026-12-18:
+                    // "That feels exactly right"). Reachable with Live off.
+                    NavigationLink { DiaryView(live: LiveEye.shared, standalone: false) } label: {
+                        doorRow(title: "The Diary", subtitle: "Everything Live saw and said, newest first")
+                    }
+                    .buttonStyle(.plain)
+                    Divider().overlay(Color.white.opacity(0.12))
                     Button { guideSection = nil; showingGuide = true } label: {
                         doorRow(title: "The Thomas Guide", subtitle: "How everything works, in plain words, with search")
                     }

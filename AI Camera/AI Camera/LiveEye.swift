@@ -90,9 +90,9 @@ final class LiveEye: NSObject {
     /// The Diary: every decision the live eye made, newest first, including the times it chose to stay quiet and
     /// why (Mark, 2026-12-18: "a diary basically of everything that was seen... the coolest part"). Kept while
     /// Thomas runs, across turning live off and on; a run of skips is one entry. Capped, oldest dropped.
-    struct DiaryEntry: Identifiable, Sendable {
-        enum Kind: String, Sendable { case liveOn, liveOff, first, spoke, skipped, heldBack, problem, cooling }
-        let id = UUID()
+    struct DiaryEntry: Identifiable, Sendable, Codable {
+        enum Kind: String, Sendable, Codable { case liveOn, liveOff, first, spoke, skipped, heldBack, problem, cooling }
+        var id = UUID()
         let kind: Kind
         let at: Date
         var until: Date            // a run of skips: when the last one was
@@ -104,20 +104,78 @@ final class LiveEye: NSObject {
         var eye = ""               // which eye looked
         /// Spoken words cut short because the view moved on: how many characters were heard (all are kept). nil = all.
         var heardUpTo: Int?
+        /// Where: the place name, or the GPS coordinates when place names are off, as a shot's footer stamps it
+        /// (Mark, 2026-12-18). nil without a location (no permission, or no fix yet).
+        var place: String?
     }
     private(set) var diary: [DiaryEntry] = []
-    static let diaryCap = 2000
+    /// While Thomas is open, a few hours of looking; kept on the phone, a long while (entries are small).
+    static var diaryCap: Int { keepsDiaryNow ? 20_000 : 2000 }
+    private static var keepsDiaryNow: Bool { UserDefaults.standard.bool(forKey: "liveKeepsDiary") }
+
+    /// Keep the Diary on this phone, across closing Thomas (Mark, 2026-12-18: temporary by default; "if you flip the
+    /// switch to keep it, Thomas will keep it and you can export"). Off: what was saved is deleted (the switch says so
+    /// first); this session's entries stay until Thomas closes.
+    var keepsDiary: Bool = UserDefaults.standard.bool(forKey: "liveKeepsDiary") {
+        didSet {
+            UserDefaults.standard.set(keepsDiary, forKey: "liveKeepsDiary")
+            if keepsDiary { saveDiaryNow() } else { try? FileManager.default.removeItem(at: Self.diaryFile) }
+        }
+    }
+
+    /// Clear the Diary: this session's entries, and what was saved.
+    func clearDiary() {
+        diary.removeAll()
+        if keepsDiary { saveDiaryNow() }
+    }
+
+    private static var diaryFile: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Diary.json")
+    }
+    private var saveScheduled = false
+
+    private func loadKeptDiary() {
+        guard keepsDiary, let data = try? Data(contentsOf: Self.diaryFile),
+              let kept = try? JSONDecoder().decode([DiaryEntry].self, from: data) else { return }
+        diary = kept
+    }
+
+    /// Saved at most every few seconds while Live runs, and at once when it stops (`stop` notes "Live off").
+    private func scheduleDiarySave() {
+        guard keepsDiary, !saveScheduled else { return }
+        saveScheduled = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self else { return }
+            self.saveScheduled = false
+            self.saveDiaryNow()
+        }
+    }
+
+    private func saveDiaryNow() {
+        guard keepsDiary else { return }
+        let entries = diary
+        let file = Self.diaryFile
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(entries) else { return }
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+        }
+    }
 
     private func note(_ kind: DiaryEntry.Kind, change: Double? = nil, lookSeconds: Double? = nil,
                       alike: Double? = nil, words: String = "") {
         let now = Date()
+        defer { if kind == .liveOff { saveDiaryNow() } else { scheduleDiarySave() } }
         if kind == .skipped, var last = diary.first, last.kind == .skipped {
             last.count += 1; last.until = now; last.change = change
             diary[0] = last
             return
         }
         diary.insert(DiaryEntry(kind: kind, at: now, until: now, change: change, lookSeconds: lookSeconds,
-                                alike: alike, words: words, eye: Settings.shared.seer.name), at: 0)
+                                alike: alike, words: words, eye: Settings.shared.seer.name,
+                                place: place.flatMap { $0.placeStamp ?? $0.rawStamp }), at: 0)
         if diary.count > Self.diaryCap { diary.removeLast(diary.count - Self.diaryCap) }
     }
 
@@ -148,6 +206,7 @@ final class LiveEye: NSObject {
     private var announcedSlowing = false
     private var loop: Task<Void, Never>?
     private weak var lens: Lens?
+    private weak var place: Place?
     private let synth = AVSpeechSynthesizer()
     /// Utterances queued and not yet finished, and who is waiting for them to finish.
     private var unspoken = 0
@@ -170,6 +229,7 @@ final class LiveEye: NSObject {
     private override init() {
         super.init()
         synth.delegate = self
+        loadKeptDiary()
         // VoiceOver reports each announcement finished (or cut off by a touch): that is when a line handed to it
         // is done, as the synthesizer's didFinish is for Thomas's own voice.
         NotificationCenter.default.addObserver(forName: UIAccessibility.announcementDidFinishNotification,
@@ -184,9 +244,10 @@ final class LiveEye: NSObject {
 
     // MARK: On and off
 
-    func start(with lens: Lens) {
+    func start(with lens: Lens, place: Place? = nil) {
         guard phase == .off else { return }
         self.lens = lens
+        self.place = place
         phase = .starting
         words = ""
         lastSaid = ""
