@@ -59,6 +59,15 @@ import SharedModelStoreKit
 /// harness against multiple models, and see how each one finds truth and what they see."*
 /// The one thing that IS per-model is the sampler recipe (`CameraModel.sampler`), because that's a
 /// property of the model's decoder, not an instruction to it.
+/// Where a downloaded eye's attention to the picture went over one live look: each square's share, averaged over
+/// the words it wrote, on its own grid (rows then columns). Real attention, read from the model (EyeRecorder).
+nonisolated struct LiveGaze: Sendable {
+    let rows: Int
+    let cols: Int
+    let values: [Float]
+    let recorderMS: Double
+}
+
 nonisolated struct MLXVLMEye: Sendable {
     /// The shared-store repo id — which model this eye is.
     let repoID: String
@@ -120,12 +129,25 @@ nonisolated struct MLXVLMEye: Sendable {
     /// are spoken while the rest is still being written; `onText` returning false stops the look (live turned off).
     /// Runs in the model lane, so it never overlaps a shot's or a preparation's model. Returns the whole text, or nil
     /// when the look stopped (live off, or Thomas left the front); a load or generation error is thrown.
-    func liveLook(at image: CGImage, layerOne: String,
-                  onText: @escaping @MainActor @Sendable (String) -> Bool) async throws -> String? {
+    /// With `recordGaze` (Signals on), where the eye's attention to the picture went over the look is added up too
+    /// (`EyeRecorder`'s live mode), for the heat map; nil for an eye whose attention can't be read.
+    func liveLook(at image: CGImage, layerOne: String, recordGaze: Bool,
+                  onText: @escaping @MainActor @Sendable (String) -> Bool) async throws -> (text: String?, gaze: LiveGaze?) {
         let repoID = repoID, systemPrompt = systemPrompt, temperature = temperature
-        let result: Result<String?, Error> = await ModelLane.shared.run("live look") {
+        let result: Result<(String?, LiveGaze?), Error> = await ModelLane.shared.run("live look") {
+            var recording = false
             do {
                 let container = try await MLXEyeLoader.shared.container(for: repoID)
+                if recordGaze {
+                    let (watchable, tokenizer) = await container.perform { ctx in
+                        (ctx.model is TQwen35 || ctx.model is TIdefics3, ctx.tokenizer)
+                    }
+                    if watchable { EyeRecorder.shared.beginLiveLook(tokenizer: tokenizer); recording = true }
+                }
+                func gaze() -> LiveGaze? {
+                    guard recording, let g = EyeRecorder.shared.endLiveLook() else { return nil }
+                    return LiveGaze(rows: g.rows, cols: g.cols, values: g.gaze, recorderMS: g.recorderMS)
+                }
                 let session = ChatSession(
                     container,
                     instructions: PromptLayers.compose(layerOne: layerOne, userPrompt: systemPrompt),
@@ -135,14 +157,16 @@ nonisolated struct MLXVLMEye: Sendable {
                                                               images: [.ciImage(CIImage(cgImage: image))]) {
                     out += chunk
                     let keepGoing = await onText(out)
-                    if !keepGoing || !ForegroundGate.mayRunGPU { return .success(nil) }
+                    if !keepGoing || !ForegroundGate.mayRunGPU { _ = gaze(); return .success((nil, nil)) }
                 }
-                return .success(out)
+                return .success((out, gaze()))
             } catch {
+                if recording { _ = EyeRecorder.shared.endLiveLook() }
                 return .failure(error)
             }
         }
-        return try result.get()
+        let (text, gaze) = try result.get()
+        return (text, gaze)
     }
 
     /// Ask, and collect the reply as it streams, stopping at the next word piece once the app may no longer

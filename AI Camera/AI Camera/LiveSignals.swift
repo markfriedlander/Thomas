@@ -65,6 +65,37 @@ struct SignalsGrid: View {
     }
 }
 
+/// Where a downloaded eye looked during its last look, over the picture: cool blue beside Thomas's orange (his
+/// check is not the eye's sight). Each square by its share of the eye's attention to the picture, the brightest
+/// being where it looked most (shown relative to that look's most-looked-at square, so a look is readable whatever
+/// its overall share). It is the look's frame, not the moving view: it stays put until the next look. VoiceOver
+/// skips it; it is the same attention the Developer Tray shows for a shot.
+struct SignalsGaze: View {
+    let gaze: LiveGaze
+    let rect: CGRect
+    let mirrored: Bool
+
+    var body: some View {
+        Canvas { context, _ in
+            guard gaze.rows > 0, gaze.cols > 0, gaze.values.count == gaze.rows * gaze.cols,
+                  let top = gaze.values.max(), top > 0, rect.width > 0 else { return }
+            let w = rect.width / CGFloat(gaze.cols), h = rect.height / CGFloat(gaze.rows)
+            for row in 0..<gaze.rows {
+                for col in 0..<gaze.cols {
+                    let v = CGFloat(gaze.values[row * gaze.cols + col] / top)
+                    guard v > 0.15 else { continue }
+                    let shownCol = mirrored ? gaze.cols - 1 - col : col
+                    let cell = CGRect(x: rect.minX + CGFloat(shownCol) * w, y: rect.minY + CGFloat(row) * h,
+                                      width: w, height: h)
+                    context.fill(Path(cell), with: .color(Color(red: 0.25, green: 0.75, blue: 1).opacity(0.6 * v)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The live card, above the shutter: the newest words, with the speaker and Signals switches. With Signals on, the
 /// same one card also carries Thomas's change check (one card, not two, so the viewfinder and its glowing squares
 /// stay in view: Mark, 2026-12-18, "we definitely wanna make sure that people could see the glow"). The words

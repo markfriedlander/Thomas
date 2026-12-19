@@ -73,6 +73,9 @@ final class LiveEye: NSObject {
     /// Signals. And the newest frame's: "now".
     private(set) var spokenPrint: [UInt8]?
     private(set) var nowPrint: [UInt8]?
+    /// Where a downloaded eye looked during its last look (Signals on): drawn over the viewfinder, cool blue beside
+    /// Thomas's orange. nil for Apple's eye, which doesn't reveal it, and so nothing is drawn.
+    private(set) var lastGaze: LiveGaze?
     #if DEBUG
     /// The newest frame the live eye took: what it compared and, after a move, what it was shown. For the antenna,
     /// to check that the eye sees what the viewfinder shows (Mark, 2026-12-18: "it seems like Thomas has peripheral
@@ -261,6 +264,7 @@ final class LiveEye: NSObject {
         announced = 0
         spokenPrint = nil
         nowPrint = nil
+        lastGaze = nil
         speakingLine = nil
         announcedSlowing = false
         note(.liveOn)
@@ -402,6 +406,7 @@ final class LiveEye: NSObject {
         voicedUpTo = 0
         // A downloaded eye is the selected one: live looks through it (Mark, 2026-12-17/18).
         if case .mlx(let repoID) = Settings.shared.seer { return await describe(image, withDownloaded: repoID) }
+        lastGaze = nil   // Apple's eye doesn't reveal where it looked: nothing is drawn
         let readiness = Readiness.current
         guard readiness.isReady else {
             lastProblem = readiness.explanation
@@ -485,7 +490,8 @@ final class LiveEye: NSObject {
         let holdUntilDone = !lastSaid.isEmpty
         streamSpokenUpTo = 0
         do {
-            let text = try await eye.liveLook(at: image, layerOne: Self.liveLayerOne) { [weak self] text in
+            let (text, gaze) = try await eye.liveLook(at: image, layerOne: Self.liveLayerOne,
+                                                      recordGaze: showsSignals) { [weak self] text in
                 guard let self, self.isOn else { return false }
                 if holdUntilDone { return true }
                 self.words = text
@@ -493,6 +499,7 @@ final class LiveEye: NSObject {
                 return true
             }
             guard let text else { return "" }   // stopped mid-look: live turned off, or Thomas left the front
+            lastGaze = gaze
             lastHeard = text
             if holdUntilDone && Self.saysTheSame(text, as: lastSaid) { return Self.nothingNew }
             words = text
@@ -710,6 +717,9 @@ final class LiveEye: NSObject {
          "voiceOverRunning": UIAccessibility.isVoiceOverRunning, "lastProblem": lastProblem as Any,
          "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false,
          "eye": Settings.shared.seer.token, "showsSignals": showsSignals,
+         "gaze": lastGaze.map { g -> [String: Any] in
+             ["rows": g.rows, "cols": g.cols, "recorderMS": g.recorderMS,
+              "imageShare": g.values.reduce(0, +), "max": g.values.max() ?? 0] } as Any,
          "spokenPrint": spokenPrint.map { $0.map(Int.init) } as Any, "nowPrint": nowPrint.map { $0.map(Int.init) } as Any,
          "diaryCount": diary.count,
          "diary": diary.prefix(40).map { e -> [String: Any] in

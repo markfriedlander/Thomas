@@ -114,6 +114,12 @@ nonisolated final class EyeRecorder: @unchecked Sendable {
     /// eye that sees the photo whole. With it, each word's gaze over every image square (the tiles,
     /// then the overview) is filed as one map on the stitched grid (`gridGaze`).
     private var tiles: (rows: Int, cols: Int, side: Int)?
+    /// Live mode (the live eye's heat map, 2026-12-18): nothing is filed for the tray; each word's gaze is only
+    /// added up, square by square, over the look. `liveGrid` is the grid's rows and columns.
+    private var live = false
+    private var liveSum: [Float] = []
+    private var liveWords = 0
+    private var liveGrid: (rows: Int, cols: Int)?
 
     /// Cheap enough to ask once per attention layer.
     var isRecording: Bool { lock.withLock { recording && imagePositions != nil } }
@@ -132,6 +138,42 @@ nonisolated final class EyeRecorder: @unchecked Sendable {
             tiles = nil
         }
         return true
+    }
+
+    /// Start adding up a live look's gaze. The lane keeps it from overlapping a shot's recording.
+    func beginLiveLook(tokenizer: any Tokenizer) {
+        lock.withLock {
+            recording = true
+            live = true
+            self.tokenizer = tokenizer
+            imagePositions = nil
+            layerGaze = []; layerShare = []; layerRow = []
+            pending = nil; unread = []
+            spent = 0; pieceCount = 0; layersSeen = 0; headsSeen = 0
+            tiles = nil
+            liveSum = []; liveWords = 0; liveGrid = nil
+        }
+    }
+
+    /// The live look is over: where the eye's attention to the picture went, averaged over every word it wrote
+    /// (each square's share; the rest of its attention went to words), on its grid of squares. nil when nothing
+    /// was recorded (an eye whose attention can't be read, or shapes that disagreed).
+    func endLiveLook() -> (rows: Int, cols: Int, gaze: [Float], recorderMS: Double)? {
+        guard lock.withLock({ recording && live }) else { return nil }
+        let started = CFAbsoluteTimeGetCurrent()
+        drain()
+        return lock.withLock {
+            defer {
+                recording = false; live = false
+                tokenizer = nil; imagePositions = nil
+                layerGaze = []; layerShare = []; layerRow = []
+                pending = nil; unread = []; tiles = nil
+                liveSum = []; liveWords = 0; liveGrid = nil
+            }
+            spent += CFAbsoluteTimeGetCurrent() - started
+            guard let grid = liveGrid, liveWords > 0, liveSum.count == grid.rows * grid.cols else { return nil }
+            return (grid.rows, grid.cols, liveSum.map { $0 / Float(liveWords) }, spent * 1000)
+        }
     }
 
     /// The look is over (spoken, or failed). Read what is left, drop the end-of-text gaze, and
@@ -169,13 +211,21 @@ nonisolated final class EyeRecorder: @unchecked Sendable {
         let started = CFAbsoluteTimeGetCurrent()
         let ids = inputIds.flattened().asArray(Int32.self)
         let positions = ids.enumerated().compactMap { Int($0.element) == imageTokenIndex ? Int32($0.offset) : nil }
-        let f32 = features.asType(.float32)
-        eval(f32)
-        let shape = f32.shape
+        let shape = features.shape   // the shape alone: live mode never copies the numbers out
         let rows = grid.count == 3 ? grid[1] / 2 : 0
         let cols = grid.count == 3 ? grid[2] / 2 : 0
         let usable = shape.count == 2 && rows * cols == shape[0] && positions.count == shape[0]
+        if lock.withLock({ live }) {
+            lock.withLock {
+                imagePositions = usable ? MLXArray(positions) : nil
+                liveGrid = usable ? (rows, cols) : nil
+                spent += CFAbsoluteTimeGetCurrent() - started
+            }
+            return
+        }
         if usable {
+            let f32 = features.asType(.float32)
+            eval(f32)
             DevelopTrace.shared.noteEyeNumbers(f32.asArray(Float.self), width: shape[1], rows: rows, cols: cols)
             let tok = lock.withLock { tokenizer }
             let image = Set(positions.map(Int.init))
@@ -221,6 +271,17 @@ nonisolated final class EyeRecorder: @unchecked Sendable {
         // IS the grid.
         let usable = shape.count == 3 && side > 0 && side * side == per && shape[0] == tileCount + 1
             && positions.count == shape[0] * per
+        if usable && lock.withLock({ live }) {
+            let gridRows = tileCount > 0 ? tileRows * side : side
+            let gridCols = tileCount > 0 ? tileCols * side : side
+            lock.withLock {
+                imagePositions = MLXArray(positions)
+                tiles = tileCount > 0 ? (tileRows, tileCols, side) : nil
+                liveGrid = (gridRows, gridCols)
+                spent += CFAbsoluteTimeGetCurrent() - started
+            }
+            return
+        }
         if usable {
             let width = shape[2]
             let all = f32.asArray(Float.self)
@@ -325,6 +386,18 @@ nonisolated final class EyeRecorder: @unchecked Sendable {
             let b = unread; unread = []; return (b, tokenizer, tiles)
         }
         guard !batch.isEmpty, let tok else { return }
+        if lock.withLock({ live }) {
+            for entry in batch {
+                let raw = entry.gaze.asArray(Float.self)
+                let gaze = layout.map { Self.gridGaze(raw, tiles: $0) } ?? raw
+                lock.withLock {
+                    if liveSum.count != gaze.count { liveSum = [Float](repeating: 0, count: gaze.count) }
+                    for i in gaze.indices { liveSum[i] += gaze[i] }
+                    liveWords += 1
+                }
+            }
+            return
+        }
         for entry in batch {
             let id = Int(entry.token.flattened()[0].item(Int32.self))
             let text = tok.decode(tokenIds: [id], skipSpecialTokens: true)
