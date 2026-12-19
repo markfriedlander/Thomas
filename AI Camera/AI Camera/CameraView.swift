@@ -192,6 +192,10 @@ struct CameraView: View {
                     // VoiceOver's order, higher first: Viewfinder, Shutter, Live, Photos, Dark Room, Preferences; the
                     // rest after (VoiceOver walk, 2026-12-18: the viewfinder was last). The layout is unchanged.
                     .accessibilitySortPriority(60)
+                    // On a Mac, hidden from assistive tools: there it answered "what's at this spot" over the corner
+                    // buttons (a press at the gear landed on Viewfinder, 2026-12-18), and a Mac's camera has no zoom
+                    // for it to adjust. On iPhone and iPad it stays: touch-to-explore finds each button correctly.
+                    .accessibilityHidden(ProcessInfo.processInfo.isiOSAppOnMac)
                     .onChange(of: settings.pictureShape) { _, shape in lens.use(shape) }   // item 17
                     .onChange(of: lens.focusPoint) { _, point in
                         if point != nil { showFocusSquare() } else { focusSquareVisible = false }

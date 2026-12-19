@@ -310,9 +310,12 @@ struct SignalsCheck: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(score.map { String(format: "%.1f", $0) } ?? "–")
-                        .font(.title.weight(.bold).monospacedDigit())   // follows the reader's text size (audit)
-                        .foregroundStyle(.white)
+                    // No number before there is one: the verdict says why (a thin "–" failed the contrast check).
+                    if let score {
+                        Text(String(format: "%.1f", score))
+                            .font(.title.weight(.bold).monospacedDigit())   // follows the reader's text size (audit)
+                            .foregroundStyle(.white)
+                    }
                     Text(verdict)
                         .font(.caption).foregroundStyle(.white.opacity(0.85))
                         .lineLimit(compact ? 1 : 2).minimumScaleFactor(0.8)
