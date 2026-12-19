@@ -219,6 +219,8 @@ final class ThomasAuditTests: XCTestCase {
     @MainActor
     static func thomas() -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: thomasBundleID)
+        // The live warning shows every three months (CameraView.turnOnLive); the audit always needs to see it.
+        app.launchArguments += ["-liveWarningShownAt", "0"]
         if let size = ProcessInfo.processInfo.environment["THOMAS_CONTENT_SIZE"], !size.isEmpty {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", size]
         }

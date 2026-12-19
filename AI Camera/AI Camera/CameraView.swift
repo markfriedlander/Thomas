@@ -235,12 +235,17 @@ struct CameraView: View {
                 }
                 if lens.focusLocked { focusLockBanner }
                 zoomReadout
+                // In Live, only the flip stays (Mark, 2026-12-18: the shutter and Photos are of little use while Thomas
+                // describes, and the screen is limited; a shot taken then couldn't develop until Live ends anyway).
+                // The flip stays: pointing the front camera at yourself and asking what he sees.
                 HStack(alignment: .bottom) {
                     flipButton
                     Spacer()
-                    shutterButton
-                    Spacer()
-                    photosButton
+                    if !live.isOn {
+                        shutterButton
+                        Spacer()
+                        photosButton
+                    }
                 }
             }
             .padding(.horizontal, 24)
@@ -277,7 +282,7 @@ struct CameraView: View {
         // "Before you start", not "Live eye": an alert's title ignores pronunciation hints, and VoiceOver read it as
         // "liv eye" (Mark, 2026-12-17, who chose to keep LIVE and retitle the warning; its text is unchanged).
         .alert("Before you start", isPresented: $showingLiveWarning) {
-            Button("Start") { live.start(with: lens) }
+            Button("Start") { Self.liveWarningShown(); live.start(with: lens) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(Self.liveWarning)
@@ -287,7 +292,7 @@ struct CameraView: View {
         // (VoiceOver pass, 2026-12-17). Not on a Mac, where the live eye isn't offered yet.
         .accessibilityAction(.magicTap) {
             guard !ProcessInfo.processInfo.isiOSAppOnMac else { return }
-            if live.isOn { live.stop() } else { showingLiveWarning = true }
+            if live.isOn { live.stop() } else { turnOnLive() }
         }
         .statusBarHidden()
         .macResizablePresentation(isPresented: $showingPreferences) { PreferencesView() }
@@ -347,12 +352,12 @@ struct CameraView: View {
         }
         // Human-parity: the live eye's button and its warning's two buttons, the same state a finger flips.
         .onChange(of: bridge.tapLiveEye) { _, want in
-            if want { if live.isOn { live.stop() } else { showingLiveWarning = true }; bridge.tapLiveEye = false }
+            if want { if live.isOn { live.stop() } else { turnOnLive() }; bridge.tapLiveEye = false }
         }
         .onChange(of: bridge.answerLiveWarning) { _, answer in
             guard let answer else { return }
             showingLiveWarning = false
-            if answer == "start" { live.start(with: lens) }
+            if answer == "start" { Self.liveWarningShown(); live.start(with: lens) }
             bridge.answerLiveWarning = nil
         }
         // Human-parity: the getting-started screens, opened through the same state the welcome and the nudge use.
@@ -418,7 +423,7 @@ struct CameraView: View {
     /// recording light. A faint dark fill under the outline keeps it readable over a bright scene.
     private var liveEyeButton: some View {
         Button {
-            if live.isOn { live.stop() } else { showingLiveWarning = true }
+            if live.isOn { live.stop() } else { turnOnLive() }
         } label: {
             HStack(spacing: 5) {
                 if live.isOn { Circle().fill(.white).frame(width: 8, height: 8) }
@@ -462,6 +467,22 @@ struct CameraView: View {
 
     /// Said each time the live eye is turned on (Mark, 2026-12-16: "Thomas is wrong" at times; say so when
     /// this is activated). Wording approved by Mark, 2026-12-16 ("I thought it was perfect").
+    /// Live turns on through the warning the first time, and again once three months have passed since it was last
+    /// agreed to (Mark, 2026-12-18: every time, it gets tapped past; "how about once every few months?"). The date
+    /// is a plain number in UserDefaults, so a test can launch with `-liveWarningShownAt 0` to make it due.
+    private func turnOnLive() {
+        if Self.liveWarningDue { showingLiveWarning = true } else { live.start(with: lens) }
+    }
+
+    static let liveWarningEvery: TimeInterval = 90 * 24 * 60 * 60
+    static var liveWarningDue: Bool {
+        let shown = UserDefaults.standard.double(forKey: "liveWarningShownAt")
+        return shown <= 0 || Date().timeIntervalSince1970 - shown >= liveWarningEvery
+    }
+    static func liveWarningShown() {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "liveWarningShownAt")
+    }
+
     static let liveWarning = "Thomas will say what the camera sees, out loud, as you point it. He is sometimes wrong, and he sounds just as sure when he is. Don't rely on him where a mistake could hurt you, such as crossing a street, reading a medicine label, or finding your way."
 
     // The live eye's words and switches are `LiveCard` (LiveSignals.swift): spoken by default, words only for quiet
