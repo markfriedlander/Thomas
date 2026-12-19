@@ -334,6 +334,7 @@ struct DiaryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingStopKeeping = false
     @State private var confirmingClear = false
+    @State private var savingFile = false
 
     var body: some View {
         if standalone {
@@ -355,14 +356,19 @@ struct DiaryView: View {
                     set: { on in if on { live.keepsDiary = true } else { confirmingStopKeeping = true } }))
                     .tint(.green)   // as every switch in Preferences: its white tint hid the knob (Mark, 2026-12-18)
                 if !live.diary.isEmpty {
-                    ShareLink(item: DiaryExport(entries: live.diary), preview: SharePreview("Thomas's diary")) {
-                        Label("Export", systemImage: "square.and.arrow.up")
+                    // Two buttons, each one thing (Mark, 2026-12-18: offered a file as well, Notes took the file as an
+                    // attachment): Share hands over the words only; Save as a file asks where, in Files.
+                    ShareLink(item: DiaryExport(entries: live.diary).text, preview: SharePreview("Thomas's diary")) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    Button { savingFile = true } label: {
+                        Label("Save as a file", systemImage: "folder")
                     }
                     Button("Clear the diary", role: .destructive) { confirmingClear = true }
                 }
             } footer: {
                 Text(live.keepsDiary
-                     ? "Kept on this phone, and nowhere else. Export makes a plain text file you can share or save."
+                     ? "Kept on this phone, and nowhere else. Share sends the words; Save as a file puts a text file in Files."
                      : "Kept while Thomas is open. Turn on Keep to save it on this phone.")
             }
             Section {
@@ -395,6 +401,9 @@ struct DiaryView: View {
         }
         .navigationTitle("Diary")
         .navigationBarTitleDisplayMode(.inline)
+        .fileExporter(isPresented: $savingFile, document: DiaryFile(text: DiaryExport(entries: live.diary).text),
+                      contentType: .plainText,
+                      defaultFilename: "Thomas Diary " + Date().formatted(.iso8601.year().month().day())) { _ in }
         .confirmationDialog("Stop keeping the diary?", isPresented: $confirmingStopKeeping, titleVisibility: .visible) {
             Button("Stop keeping", role: .destructive) { live.keepsDiary = false }
         } message: {
@@ -408,23 +417,11 @@ struct DiaryView: View {
     }
 }
 
-/// The Diary as a plain text file, made when it is shared (not before): oldest first, as a diary is read, a heading
-/// for each day, skips one line per run, the numbers as short tags, the place when it changes, and a cut-short
-/// description whole, with ✂ where hearing stopped. No pictures: live keeps none (Mark, 2026-12-18).
-struct DiaryExport: Transferable {
+/// The Diary as plain text: oldest first, as a diary is read, a heading for each day, skips one line per run, the
+/// numbers as short tags, the place when it changes, and a cut-short description whole, with ✂ where hearing
+/// stopped. No pictures: live keeps none (Mark, 2026-12-18).
+struct DiaryExport {
     let entries: [LiveEye.DiaryEntry]
-
-    /// The words first, so Copy, Notes, Messages and Mail get the text itself (Mark, 2026-12-18: a file came through
-    /// as a path when copied, and as an attachment in Notes); a .txt file only for what takes files alone.
-    static var transferRepresentation: some TransferRepresentation {
-        ProxyRepresentation(exporting: \.text)
-        FileRepresentation(exportedContentType: .plainText) { export in
-            let name = "Thomas Diary " + Date().formatted(.iso8601.year().month().day()) + ".txt"
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-            try export.text.write(to: url, atomically: true, encoding: .utf8)
-            return SentTransferredFile(url)
-        }
-    }
 
     var text: String {
         var out = "Thomas's diary\nExported " + Date().formatted(date: .long, time: .shortened) + "\n"
@@ -453,6 +450,19 @@ struct DiaryExport: Transferable {
             }
         }
         return out
+    }
+}
+
+/// The Diary's text as a document, for Save as a file.
+struct DiaryFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    var text: String
+    init(text: String) { self.text = text }
+    init(configuration: ReadConfiguration) throws {
+        text = configuration.file.regularFileContents.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
 
