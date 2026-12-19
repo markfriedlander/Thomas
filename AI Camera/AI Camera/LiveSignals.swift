@@ -414,7 +414,10 @@ struct DiaryView: View {
 struct DiaryExport: Transferable {
     let entries: [LiveEye.DiaryEntry]
 
+    /// The words first, so Copy, Notes, Messages and Mail get the text itself (Mark, 2026-12-18: a file came through
+    /// as a path when copied, and as an attachment in Notes); a .txt file only for what takes files alone.
     static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: \.text)
         FileRepresentation(exportedContentType: .plainText) { export in
             let name = "Thomas Diary " + Date().formatted(.iso8601.year().month().day()) + ".txt"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
