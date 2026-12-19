@@ -730,6 +730,9 @@ nonisolated enum ModelTimings {
         return (middle, list.count)
     }
 
+    /// This device's recent times for a model, oldest first (for the antenna, to read each shot's own time).
+    static func recent(for modelID: String) -> [Double] { load()[modelID] ?? [] }
+
     private static func load() -> [String: [Double]] {
         UserDefaults.standard.dictionary(forKey: key) as? [String: [Double]] ?? [:]
     }

@@ -2350,6 +2350,7 @@ extension LocalAPIServer {
                         "selected": selected,
                         "typicalSeconds": ModelTimings.typical(for: m.id)?.seconds as Any,
                         "timedShots": ModelTimings.typical(for: m.id)?.count ?? 0,
+                        "recentSeconds": ModelTimings.recent(for: m.id),
                         "measuredSeconds": m.measuredSeconds as Any]
             }
         ]))
