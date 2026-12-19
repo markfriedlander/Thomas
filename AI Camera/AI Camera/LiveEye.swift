@@ -151,6 +151,10 @@ final class LiveEye: NSObject {
     /// words; `voicedUpTo` is where the line now being spoken ends: what will have been heard.
     private var voiceQueue: [(line: String, endsAt: Int)] = []
     private var voicedUpTo = 0
+    /// The sentence Thomas's voice is saying now (kept until the next one): the card shows it, in time with the
+    /// speech, instead of the whole paragraph, whose last words were often not the ones being heard, or about a
+    /// view already left behind (Mark, 2026-12-18). nil when the voice isn't Thomas's own (muted, or VoiceOver).
+    private(set) var speakingLine: String?
     /// Lines handed to VoiceOver and not yet finished (see `speak`), and how many ever were (for the antenna).
     private var announcing = 0
     private(set) var announced = 0
@@ -190,6 +194,7 @@ final class LiveEye: NSObject {
         announced = 0
         spokenPrint = nil
         nowPrint = nil
+        speakingLine = nil
         announcedSlowing = false
         note(.liveOn)
         // The screen stays on while Thomas is describing: a phone that locks itself stops the camera.
@@ -215,6 +220,7 @@ final class LiveEye: NSObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         phase = .off
         words = ""
+        speakingLine = nil
         note(.liveOff)
         DarkRoomWorker.shared.holdForLive(false)   // develop what waited
     }
@@ -561,6 +567,7 @@ final class LiveEye: NSObject {
         guard !voiceQueue.isEmpty else { return }
         let next = voiceQueue.removeFirst()
         voicedUpTo = max(voicedUpTo, next.endsAt)
+        speakingLine = next.line
         let utterance = AVSpeechUtterance(string: next.line)
         utterance.prefersAssistiveTechnologySettings = true
         synth.speak(utterance)

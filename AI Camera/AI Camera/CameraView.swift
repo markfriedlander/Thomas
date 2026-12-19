@@ -474,6 +474,9 @@ struct CameraView: View {
         if live.isOn, live.showsSignals, let now = live.nowPrint, let then = live.spokenPrint,
            let rect = lens.pictureRectInPreview {
             SignalsGrid(changes: LiveEye.squareChanges(now, then), rect: rect, mirrored: lens.previewMirrored)
+                // The preview layer's rect is measured from the screen's edge, so the grid is too: in landscape the
+                // camera cutout's safe area shifted the grid right of the picture (walk screenshots, 2026-12-18).
+                .ignoresSafeArea()
         }
     }
 

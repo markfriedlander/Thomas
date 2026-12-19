@@ -89,8 +89,12 @@ struct LiveCard: View {
         .padding(.bottom, 10)
     }
 
+    /// With Thomas's own voice on, the sentence being said (in time with the speech); otherwise the whole words.
     private var shown: String {
-        live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words
+        if live.speaks, !UIAccessibility.isVoiceOverRunning, let line = live.speakingLine, live.phase != .cooling {
+            return line
+        }
+        return live.words.isEmpty ? (live.phase == .cooling ? "Too hot: paused until it cools" : "Looking…") : live.words
     }
 
     private var wordsMaxHeight: CGFloat {
@@ -120,7 +124,7 @@ struct LiveCard: View {
                 }
                 .scrollIndicators(.visible)
                 .onAppear { proxy.scrollTo("newest", anchor: .bottom) }
-                .onChange(of: live.words) { _, _ in proxy.scrollTo("newest", anchor: .bottom) }
+                .onChange(of: shown) { _, _ in proxy.scrollTo("newest", anchor: .bottom) }
             }
         }
         .frame(maxHeight: wordsMaxHeight)
