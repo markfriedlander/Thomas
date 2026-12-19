@@ -324,6 +324,13 @@ extension LocalAPIServer {
         case ("POST", "/darkroom"):  return await handleDarkroomAction(req)
         // ── The live eye: read it, and press its button and its warning's buttons as a finger does. ──
         case ("GET",  "/live"):      return (200, json(LiveEye.shared.report))
+        case ("GET",  "/live/frame"):
+            // The newest frame the live eye took, as a JPEG: compare it with a screenshot of the viewfinder.
+            guard let frame = LiveEye.shared.lastFrame,
+                  let data = UIImage(cgImage: frame).jpegData(compressionQuality: 0.8) else {
+                return (404, #"{"error":"No live frame yet: turn Live on"}"#)
+            }
+            return (200, json(["width": frame.width, "height": frame.height, "jpegBase64": data.base64EncodedString()]))
         case ("GET",  "/getting-started"): return (200, json(GettingStarted.report))
         case ("POST", "/getting-started"): return handleGettingStarted(req)
         case ("POST", "/live"):      return await handleLive(req)

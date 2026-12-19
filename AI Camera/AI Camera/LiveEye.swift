@@ -73,6 +73,12 @@ final class LiveEye: NSObject {
     /// Signals. And the newest frame's: "now".
     private(set) var spokenPrint: [UInt8]?
     private(set) var nowPrint: [UInt8]?
+    #if DEBUG
+    /// The newest frame the live eye took: what it compared and, after a move, what it was shown. For the antenna,
+    /// to check that the eye sees what the viewfinder shows (Mark, 2026-12-18: "it seems like Thomas has peripheral
+    /// vision... Is the viewfinder accurate to what is being passed to him?").
+    @ObservationIgnored private(set) var lastFrame: CGImage?
+    #endif
 
     /// Show Signals: what Thomas checks before he looks and speaks (the change score against the line, the two
     /// thumbnails he compares, his latest decisions). Off by default (mockup, 2026-12-17; Mark named it 2026-12-18:
@@ -267,6 +273,9 @@ final class LiveEye: NSObject {
             // phone lying still). Not looking also saves the heat of a look.
             let print = Self.thumbnail(frame)
             nowPrint = print
+            #if DEBUG
+            lastFrame = frame   // the instrument: exactly what the eye is shown (GET /live/frame)
+            #endif
             var change: Double?
             if let spokenPrint {
                 let measured = Self.difference(print, spokenPrint)
