@@ -983,7 +983,7 @@ struct ModelTimingView: View {
                  spoken: "About \(Self.spoken(measured)) \(verb) on an iPhone 18 Pro Max",
                  note: "Measured, until you've used it here.")
         }
-        if let live = model.liveNote {
+        if let live = model.liveNote, !ProcessInfo.processInfo.isiOSAppOnMac {   // Live isn't offered on a Mac
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "dot.radiowaves.left.and.right").font(.caption).foregroundStyle(.secondary)
                     .frame(width: 14).padding(.top, 1)

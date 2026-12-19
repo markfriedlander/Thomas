@@ -77,6 +77,12 @@ final class ThomasAuditTests: XCTestCase {
         Route(tag: "capture", taps: [], proof: [.button("Shutter")], absent: [.anyLabel("dismiss popup")]),
         // The live eye's warning (2026-12-16), opened by the LIVE switch.
         Route(tag: "live-warning", taps: [.anyLabel("Live")], proof: [.text("Before you start")]),
+        // Live on (2026-12-18): the live card, with Signals off (launched so), then on: the Change switch, the
+        // score, the two gray squares and the Diary button. (A Simulator has no camera: the card reads "Looking…".)
+        // The card's switches are switches (toggles), not plain buttons: found by label.
+        Route(tag: "live-card", taps: [.anyLabel("Live"), .button("Start")], proof: [.anyLabel("Signals"), .anyLabel("Show the words")]),
+        Route(tag: "live-signals", taps: [.anyLabel("Live"), .button("Start"), .anyLabel("Signals")],
+              proof: [.anyLabel("Change"), .button("Diary")]),
         // The hand's setup, from Preferences' first card (shown while no hand is installed).
         Route(tag: "handsetup", taps: [.button("Preferences"), .buttonPrefix("Set up the")],
               proof: [.textPrefix("SETTING UP")]),
@@ -98,6 +104,9 @@ final class ThomasAuditTests: XCTestCase {
         Route(tag: "guide", taps: [.button("Preferences"), .buttonPrefix("The Thomas Guide")],
               proof: [.field(placeholder: "Find in the guide"), .text("The Thomas Guide")]),
         Route(tag: "darkroom", taps: [.button("Dark Room")], proof: [.text("THE DARK ROOM")]),
+        // The Diary (2026-12-18), from its row on the Preferences front, under the Dark Room.
+        Route(tag: "diary", taps: [.button("Preferences"), .buttonPrefix("The Diary")],
+              proof: [.textPrefix("Every time Thomas checked")]),
     ]
 
     /// What happened on one screen, attached as `summary-<tag>.json` the moment the screen is done.
@@ -221,6 +230,8 @@ final class ThomasAuditTests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: thomasBundleID)
         // The live warning shows every three months (CameraView.turnOnLive); the audit always needs to see it.
         app.launchArguments += ["-liveWarningShownAt", "0"]
+        // Signals starts off on every launch, so the live-signals route's one tap turns it on.
+        app.launchArguments += ["-liveShowsSignals", "NO"]
         if let size = ProcessInfo.processInfo.environment["THOMAS_CONTENT_SIZE"], !size.isEmpty {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", size]
         }

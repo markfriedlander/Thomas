@@ -311,7 +311,7 @@ struct SignalsCheck: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(score.map { String(format: "%.1f", $0) } ?? "–")
-                        .font(.system(size: 26, weight: .bold).monospacedDigit())
+                        .font(.title.weight(.bold).monospacedDigit())   // follows the reader's text size (audit)
                         .foregroundStyle(.white)
                     Text(verdict)
                         .font(.caption).foregroundStyle(.white.opacity(0.85))
@@ -477,6 +477,10 @@ struct DiaryView: View {
                      : "Kept while Thomas is open. Turn on Keep to save it on this phone.")
             }
             Section {
+                // In the list, not floating over it: VoiceOver read it before the Keep switch (audit, 2026-12-18).
+                if live.diary.isEmpty {
+                    Text("Nothing yet. Turn on Live and point the camera.").foregroundStyle(.secondary)
+                }
                 ForEach(live.diary) { entry in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline) {
@@ -497,11 +501,6 @@ struct DiaryView: View {
             } header: {
                 Text("Every time Thomas checked, newest first, including the times he decided to say nothing, and why.")
                     .textCase(nil)
-            }
-        }
-        .overlay {
-            if live.diary.isEmpty {
-                Text("Nothing yet. Turn on Live and point the camera.").foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Diary")
