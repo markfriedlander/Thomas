@@ -324,6 +324,13 @@ extension LocalAPIServer {
         case ("POST", "/darkroom"):  return await handleDarkroomAction(req)
         // ── The live eye: read it, and press its button and its warning's buttons as a finger does. ──
         case ("GET",  "/live"):      return (200, json(LiveEye.shared.report))
+        case ("POST", "/awake"):
+            // X-State: on | off. Keeps the screen from locking during a long unattended test run (a locked phone
+            // stops Thomas, and the antenna with it: the timing run of 2026-12-18). A person keeps it awake by
+            // touching it; this is that, for a run with no one holding the phone.
+            let on = (req.headers["x-state"] ?? "").lowercased() == "on"
+            await MainActor.run { UIApplication.shared.isIdleTimerDisabled = on }
+            return (200, json(["awake": on]))
         case ("GET",  "/diary"):
             // The Diary: whether it's kept, how many entries, and the export's text exactly as Share would write it.
             let live = LiveEye.shared
