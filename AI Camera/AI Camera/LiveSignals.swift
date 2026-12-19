@@ -353,6 +353,7 @@ struct DiaryView: View {
                 Toggle("Keep the diary", isOn: Binding(
                     get: { live.keepsDiary },
                     set: { on in if on { live.keepsDiary = true } else { confirmingStopKeeping = true } }))
+                    .tint(.green)   // as every switch in Preferences: its white tint hid the knob (Mark, 2026-12-18)
                 if !live.diary.isEmpty {
                     ShareLink(item: DiaryExport(entries: live.diary), preview: SharePreview("Thomas's diary")) {
                         Label("Export", systemImage: "square.and.arrow.up")
