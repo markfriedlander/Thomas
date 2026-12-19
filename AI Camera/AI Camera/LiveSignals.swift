@@ -78,7 +78,7 @@ struct LiveCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if live.showsSignals { SignalsCheck(live: live) }
+            if live.showsSignals { SignalsCheck(live: live, compact: landscape) }
             words
             controls
         }
@@ -102,7 +102,9 @@ struct LiveCard: View {
     /// The words: as they are when they fit, scrolling (to the newest) when they don't.
     private var words: some View {
         let text = Text(shown)
-            .font(live.showsSignals ? .body.weight(.semibold) : .title3.weight(.semibold))
+            // A size smaller in landscape, where the card already has the side's full height (walk, 2026-12-18).
+            .font(landscape ? .subheadline.weight(.semibold)
+                  : live.showsSignals ? .body.weight(.semibold) : .title3.weight(.semibold))
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
@@ -168,6 +170,7 @@ struct LiveCard: View {
 /// squares he compares ("last" and "now": Mark, 2026-12-18).
 struct SignalsCheck: View {
     let live: LiveEye
+    var compact = false   // landscape: the verdict keeps to one line
 
     private var score: Double? {
         guard let a = live.nowPrint, let b = live.spokenPrint else { return nil }
@@ -189,7 +192,8 @@ struct SignalsCheck: View {
                         .foregroundStyle(.white)
                     Text(verdict)
                         .font(.caption).foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(compact ? 1 : 2).minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: !compact)
                 }
                 meter
             }
