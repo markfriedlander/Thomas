@@ -470,10 +470,13 @@ enum DiaryText {
             return Text(all)
         }
         let chars = Array(e.words)
-        return Text(String(chars[..<heard])) + Text(" ") + Text(Image(systemName: "scissors"))
+        let said = Text(verbatim: String(chars[..<heard]))
+        let cut = Text(Image(systemName: "scissors"))
             .foregroundStyle(.orange)
             .accessibilityLabel("cut short here, the view moved")
-            + Text(" ") + Text(String(chars[heard...])).foregroundStyle(.secondary)
+        let rest = Text(verbatim: String(chars[heard...])).foregroundStyle(.secondary)
+        // Joined by interpolation: Text + Text is deprecated since iOS 26 (warnings are errors here).
+        return Text("\(said) \(cut) \(rest)")
     }
 
     static func time(_ e: LiveEye.DiaryEntry) -> String {
