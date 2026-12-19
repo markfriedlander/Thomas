@@ -311,6 +311,8 @@ extension LocalAPIServer {
         case ("POST", "/download"):  return await handleDownload(req)
         case ("GET",  "/downloads"): return await handleDownloads()
         case ("POST", "/release"):   return await handleRelease(req)
+        case ("GET",  "/locks"):     return handleLocks()
+        case ("POST", "/locks"):     return handleSetLocks(req)
         case ("POST", "/draw"):      return await handleDraw(req)
         case ("POST", "/shoot"):     return await handleShoot(req)
         case ("POST", "/develop"):   return await handleDevelop(req)
@@ -2064,6 +2066,36 @@ extension LocalAPIServer {
             "freedBytes":         deleted ? sizeBefore : 0,
             "remainingClaimants": SharedModelStore.claimants(modelID: key)
         ]))
+    }
+
+    /// GET /locks: every cross-app download lock in the shared store (which model, which app holds it, how old).
+    /// POST /locks with X-Action: plant (X-Repo, optional X-Holder bundle id, optional X-Age seconds) pretends another
+    /// app is downloading that model; clear removes every lock. The instrument for SharedModelStoreKit 1.6.0's rule:
+    /// a delete while ANOTHER app downloads the model keeps the files (2026-12-18). A test pretend only: a human can't
+    /// plant a lock, so no screen offers it.
+    private func handleLocks() -> (Int, String) {
+        let locks = SharedModelStore.debugAllDownloadLocks().map {
+            ["model": $0.modelID, "holder": $0.holder, "ageSeconds": Int($0.ageSeconds)] as [String: Any]
+        }
+        return (200, json(["locks": locks]))
+    }
+
+    private func handleSetLocks(_ req: ParsedRequest) -> (Int, String) {
+        switch (req.headers["x-action"] ?? "").lowercased() {
+        case "plant":
+            guard let repoID = req.headers["x-repo"], !repoID.isEmpty else {
+                return (400, #"{"error":"Pass the repo in an X-Repo header"}"#)
+            }
+            let holder = req.headers["x-holder"] ?? "com.example.pretend-sibling"
+            let age = Double(req.headers["x-age"] ?? "0") ?? 0
+            SharedModelStore.debugPlantForeignLock(modelID: sharedStoreKey(forRepoID: repoID), holder: holder, ageSeconds: age)
+            return handleLocks()
+        case "clear":
+            SharedModelStore.debugClearAllDownloadLocks()
+            return handleLocks()
+        default:
+            return (400, #"{"error":"X-Action: plant (X-Repo, X-Holder, X-Age) or clear"}"#)
+        }
     }
 
     /// GET /memory — what the process is holding, and the reclamation curve.

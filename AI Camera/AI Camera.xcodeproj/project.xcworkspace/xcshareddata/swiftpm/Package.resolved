@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/markfriedlander/SharedModelStoreKit",
       "state" : {
-        "revision" : "8b1038de1507bf0a2098c9e1b3239397df2139a4",
-        "version" : "1.5.0"
+        "revision" : "bd191f7a71feb7c6c22c568c41d68b00b5dd21c3",
+        "version" : "1.6.0"
       }
     },
     {
