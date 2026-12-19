@@ -189,59 +189,76 @@ struct LiveCard: View {
         }
     }
 
+    /// The button row: words and icons, or, when they don't fit across (the largest text sizes: the row pushed
+    /// the whole camera screen off its edges, 2026-12-18), the icons alone, bigger. A long press on an icon shows its
+    /// name in large type (Apple's large content viewer, made for this); VoiceOver reads the full names either way.
     private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            controlRow(iconsOnly: false)
+            controlRow(iconsOnly: true)
+        }
+    }
+
+    private func controlRow(iconsOnly: Bool) -> some View {
         HStack(spacing: 4) {
             Button { live.showsSignals.toggle() } label: {
-                Label("Signals", systemImage: live.showsSignals ? "waveform.path.ecg.rectangle.fill" : "waveform.path.ecg.rectangle")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(live.showsSignals ? 1 : 0.8))
-                    .lineLimit(1).fixedSize()   // one line each: "Sig-nals" wrapped once Text joined the row
-                    .padding(.horizontal, 6).frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                control("Signals", live.showsSignals ? "waveform.path.ecg.rectangle.fill" : "waveform.path.ecg.rectangle",
+                        on: live.showsSignals, iconsOnly: iconsOnly)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Signals")
             .accessibilityValue(live.showsSignals ? "On" : "Off")
             .accessibilityHint("Shows what Thomas checks before he looks")
             .accessibilityAddTraits(.isToggle)
+            .accessibilityShowsLargeContentViewer { Label("Signals", systemImage: "waveform.path.ecg.rectangle") }
             Button { live.showsWords.toggle() } label: {
-                Label("Text", systemImage: "text.alignleft")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(live.showsWords ? 1 : 0.55))
-                    .lineLimit(1).fixedSize()   // one line each: "Sig-nals" wrapped once Text joined the row
-                    .padding(.horizontal, 6).frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                control("Text", "text.alignleft", on: live.showsWords, iconsOnly: iconsOnly)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Show the words")
             .accessibilityValue(live.showsWords ? "On" : "Off")
             .accessibilityHint("Hide them to see more of the picture; Thomas still speaks")
             .accessibilityAddTraits(.isToggle)
+            .accessibilityShowsLargeContentViewer { Label("Text", systemImage: "text.alignleft") }
             if live.showsSignals {
                 Button(action: onOpenDiary) {
-                    Label("Diary", systemImage: "book.pages")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .lineLimit(1).fixedSize()   // one line each: "Sig-nals" wrapped once Text joined the row
-                    .padding(.horizontal, 6).frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                    control("Diary", "book.pages", on: true, iconsOnly: iconsOnly)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Diary")
                 .accessibilityHint("Every decision Thomas made, newest first")
+                .accessibilityShowsLargeContentViewer { Label("Diary", systemImage: "book.pages") }
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button { live.speaks.toggle() } label: {
                 Image(systemName: live.speaks ? "speaker.wave.2.fill" : "speaker.slash.fill")
                     .font(.title3)
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Speak the words")
             .accessibilityValue(live.speaks ? "On" : "Off")
             .accessibilityAddTraits(.isToggle)
+            .accessibilityShowsLargeContentViewer { Label("Speak the words", systemImage: "speaker.wave.2.fill") }
         }
     }
+
+    private func control(_ title: String, _ icon: String, on: Bool, iconsOnly: Bool) -> some View {
+        Group {
+            if iconsOnly {
+                Image(systemName: icon).font(.title3)
+            } else {
+                Label(title, systemImage: icon).font(.footnote.weight(.semibold))
+                    .lineLimit(1).fixedSize()   // one line each: "Sig-nals" wrapped once Text joined the row
+            }
+        }
+        .foregroundStyle(.white.opacity(on ? 1 : 0.6))
+        .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
 }
 
 /// Which maps show over the viewfinder, each a switch that is also the colors' key: ● Change (orange, Thomas's own
@@ -253,7 +270,14 @@ struct MapSwitches: View {
     static let gazeColor = Color(red: 0.35, green: 0.8, blue: 1)
 
     var body: some View {
-        HStack(spacing: 6) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { chips; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 4) { chips }   // the largest text sizes
+        }
+    }
+
+    @ViewBuilder
+    private var chips: some View {
             chip("Change", color: Self.changeColor, on: live.showsChange,
                  hint: "Squares that changed since he last spoke, in orange") { live.showsChange.toggle() }
             if case .mlx(let repoID) = Settings.shared.seer {
@@ -262,8 +286,6 @@ struct MapSwitches: View {
                 chip("Gaze", color: Self.gazeColor, on: live.showsGaze,
                      hint: "Where the eye looked as it wrote, in blue" + slow) { live.showsGaze.toggle() }
             }
-            Spacer(minLength: 0)
-        }
     }
 
     private func chip(_ title: String, color: Color, on: Bool, hint: String,
@@ -306,8 +328,29 @@ struct SignalsCheck: View {
         return score < LiveEye.stillBelow ? "under the line: he waits" : "over the line: he looks"
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Side by side; at the accessibility text sizes, stacked (the row pushed the camera screen off its edges,
+    /// 2026-12-18): the score and verdict, the meter, then the two gray squares. Normal sizes are unchanged.
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                check(wraps: true)
+                HStack(spacing: 12) {
+                    thumbnail(live.spokenPrint, "last")
+                    thumbnail(live.nowPrint, "now")
+                }
+            }
+        } else {
+            HStack(alignment: .center, spacing: 12) {
+                check(wraps: false)
+                thumbnail(live.spokenPrint, "last")
+                thumbnail(live.nowPrint, "now")
+            }
+        }
+    }
+
+    private func check(wraps: Bool) -> some View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     // No number before there is one: the verdict says why (a thin "–" failed the contrast check).
@@ -318,8 +361,8 @@ struct SignalsCheck: View {
                     }
                     Text(verdict)
                         .font(.caption).foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(compact ? 1 : 2).minimumScaleFactor(0.8)
-                        .fixedSize(horizontal: false, vertical: !compact)
+                        .lineLimit(wraps ? nil : (compact ? 1 : 2)).minimumScaleFactor(wraps ? 1 : 0.8)
+                        .fixedSize(horizontal: false, vertical: wraps || !compact)
                 }
                 meter
             }
@@ -327,9 +370,6 @@ struct SignalsCheck: View {
             .accessibilityLabel(score.map {
                 "Change \(String(format: "%.1f", $0)) against a line of \(Int(LiveEye.stillBelow)), \(verdict)."
             } ?? verdict)
-            thumbnail(live.spokenPrint, "last")
-            thumbnail(live.nowPrint, "now")
-        }
     }
 
     /// 0 (still) to 40 (new), the line at 20, a mark at the score (past 40 it sits at the end).
@@ -350,8 +390,17 @@ struct SignalsCheck: View {
                 .frame(height: 12)
             }
             .frame(height: 12)
-            HStack {
-                Text("0 still"); Spacer(); Text("line \(Int(LiveEye.stillBelow))"); Spacer(); Text("40 new")
+            Group {
+                if typeSize.isAccessibilitySize {   // one above another when they can't share a line
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("0 still"); Text("line \(Int(LiveEye.stillBelow))"); Text("40 new")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack {
+                        Text("0 still"); Spacer(); Text("line \(Int(LiveEye.stillBelow))"); Spacer(); Text("40 new")
+                    }
+                }
             }
             .font(.caption2).foregroundStyle(.white.opacity(0.75))
         }
