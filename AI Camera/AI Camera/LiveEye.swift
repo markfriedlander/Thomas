@@ -307,6 +307,12 @@ final class LiveEye: NSObject {
         words = ""
         speakingLine = nil
         note(.liveOff)
+        // A downloaded eye leaves memory when Live stops (Mark, 2026-12-18: "there's no reason to keep it on board
+        // unless it's in current use"), as a shot's eye does: about 2 GB for Qwen. Through the lane, so it never
+        // unloads under a shot's look.
+        if case .mlx = Settings.shared.seer {
+            Task { await ModelLane.shared.run("live unload") { await MLXEyeLoader.shared.unload() } }
+        }
         DarkRoomWorker.shared.holdForLive(false)   // develop what waited
     }
 

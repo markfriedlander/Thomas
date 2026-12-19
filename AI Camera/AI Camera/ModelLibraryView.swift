@@ -983,6 +983,14 @@ struct ModelTimingView: View {
                  spoken: "About \(Self.spoken(measured)) \(verb) on an iPhone 16 Plus",
                  note: "Measured, until you've used it here.")
         }
+        if let live = model.liveNote {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "dot.radiowaves.left.and.right").font(.caption).foregroundStyle(.secondary)
+                    .frame(width: 14).padding(.top, 1)
+                Text(live).font(.caption2).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private func line(_ text: String, spoken: String, note: String) -> some View {

@@ -256,9 +256,11 @@ struct MapSwitches: View {
         HStack(spacing: 6) {
             chip("Change", color: Self.changeColor, on: live.showsChange,
                  hint: "Squares that changed since he last spoke, in orange") { live.showsChange.toggle() }
-            if case .mlx = Settings.shared.seer {
+            if case .mlx(let repoID) = Settings.shared.seer {
+                // The cost said where it is paid (Mark, 2026-12-18): with SmolVLM2, Gaze doubles a look.
+                let slow = repoID.contains("SmolVLM") ? ". With this eye, each look takes about twice as long" : ""
                 chip("Gaze", color: Self.gazeColor, on: live.showsGaze,
-                     hint: "Where the eye looked as it wrote, in blue") { live.showsGaze.toggle() }
+                     hint: "Where the eye looked as it wrote, in blue" + slow) { live.showsGaze.toggle() }
             }
             Spacer(minLength: 0)
         }

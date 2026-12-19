@@ -226,6 +226,11 @@ nonisolated struct CameraModel: Identifiable, Hashable, Sendable {
     /// nominal before every shot, six shots pairing each eye with each hand: the middle of each model's shots.
     var measuredSeconds: Double? = nil
 
+    /// How this eye does in Live, measured (never estimated) on Mark's iPhone 18 Pro Max, 2026-12-18, walking with
+    /// Signals on: a look's time, and what Gaze (its heat map) costs. Shown on its Model Library card (Mark,
+    /// 2026-12-18: explain the cost, "both regarding their abilities and their performance"). nil: not measured.
+    var liveNote: String? = nil
+
     /// Whether the weights are on the phone — the DISPLAY copy of the download state, refreshed
     /// centrally by `ModelCatalogService.refreshDownloadStates()` (Hal's pattern: the catalog holds
     /// each model's downloaded flag and every screen reads that one array, so a delete or download
@@ -413,7 +418,8 @@ nonisolated enum ModelCatalog {
         // card says to adjust presence_penalty 0-2. Temperature itself is the user's (default 0.6).
         sampler: SamplerRecipe(topP: 0.95, topK: 20, minP: 0, presencePenalty: 0),
         trayShows: [.words, .numbers, .gaze, .attention],
-        measuredSeconds: 5.2
+        measuredSeconds: 5.2,
+        liveNote: "In Live: about 2 seconds a look on an iPhone 18 Pro Max. Gaze adds little."
     )
 
     /// The small eye. A second downloadable eye, and the proof that the eye loader really is
@@ -452,7 +458,8 @@ nonisolated enum ModelCatalog {
         // so the decoder can't wander the whole vocabulary), until we learn its own.
         sampler: .conservative,
         trayShows: [.words, .numbers, .gaze, .attention],
-        measuredSeconds: 14.6
+        measuredSeconds: 14.6,
+        liveNote: "In Live: about 3.5 seconds a look on an iPhone 18 Pro Max. With Gaze on, about twice as long: this eye cuts the picture into many more squares, and most of its attention goes to its own words."
     )
 
     /// The hand — frame 3.
