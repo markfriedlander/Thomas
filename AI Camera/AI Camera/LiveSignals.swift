@@ -84,7 +84,9 @@ struct LiveCard: View {
         }
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
         .frame(maxWidth: landscape ? 400 : 600)
-        .background(.black.opacity(live.showsSignals ? 0.7 : 0.55), in: RoundedRectangle(cornerRadius: 14))
+        // As light as stays readable over a white scene (Mark, 2026-12-18: "a little bit lighter... let's not
+        // sacrifice readability"): white on 62% black over white is about 6:1, on 55% about 4.9:1 (Apple: 4.5:1).
+        .background(.black.opacity(live.showsSignals ? 0.62 : 0.55), in: RoundedRectangle(cornerRadius: 14))
         .frame(maxWidth: .infinity, alignment: landscape ? .trailing : .center)
         .padding(.bottom, 10)
     }
@@ -100,7 +102,7 @@ struct LiveCard: View {
     private var wordsMaxHeight: CGFloat {
         // Landscape: the card has the height of the side it keeps to (walk, 2026-12-18: two lines were too few).
         if landscape { return live.showsSignals ? 130 : 180 }
-        return live.showsSignals ? 110 : 190
+        return live.showsSignals ? 160 : 190   // portrait has room: a four-line sentence ran past 110 (walk, 2026-12-18)
     }
 
     /// The words: as they are when they fit, scrolling (to the newest) when they don't.
@@ -195,7 +197,7 @@ struct SignalsCheck: View {
 
     private var verdict: String {
         guard let score else { return "first look: nothing to compare yet" }
-        return score < LiveEye.stillBelow ? "under the line: he doesn't look" : "over the line: he looks"
+        return score < LiveEye.stillBelow ? "under the line: he waits" : "over the line: he looks"
     }
 
     var body: some View {
