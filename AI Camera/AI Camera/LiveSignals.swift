@@ -94,7 +94,8 @@ struct LiveCard: View {
     }
 
     private var wordsMaxHeight: CGFloat {
-        if landscape { return live.showsSignals ? 64 : 110 }
+        // Landscape: the card has the height of the side it keeps to (walk, 2026-12-18: two lines were too few).
+        if landscape { return live.showsSignals ? 130 : 180 }
         return live.showsSignals ? 110 : 190
     }
 

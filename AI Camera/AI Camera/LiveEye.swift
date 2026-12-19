@@ -151,6 +151,10 @@ final class LiveEye: NSObject {
     /// words; `voicedUpTo` is where the line now being spoken ends: what will have been heard.
     private var voiceQueue: [(line: String, endsAt: Int)] = []
     private var voicedUpTo = 0
+    /// Where the line being spoken starts in the look's words, and where the word being said in it ends: so a cut
+    /// knows the exact word hearing stopped at.
+    private var lineStart = 0
+    private var wordEnd = 0
     /// Lines handed to VoiceOver and not yet finished (see `speak`), and how many ever were (for the antenna).
     private var announcing = 0
     private(set) var announced = 0
@@ -561,34 +565,39 @@ final class LiveEye: NSObject {
         guard !voiceQueue.isEmpty else { return }
         let next = voiceQueue.removeFirst()
         voicedUpTo = max(voicedUpTo, next.endsAt)
+        lineStart = max(0, next.endsAt - next.line.count)
+        wordEnd = 0
         let utterance = AVSpeechUtterance(string: next.line)
         utterance.prefersAssistiveTechnologySettings = true
         synth.speak(utterance)
     }
 
-    /// The view moved on while Thomas was speaking: the sentence he's in finishes, the rest is dropped, and the
-    /// Diary keeps every word with a mark where hearing stopped (Mark, 2026-12-18: "keep all the words... mark
-    /// those words with a notation that explains where they were cut off"). Thomas's own voice only: lines given
-    /// to VoiceOver can't be taken back.
+    /// The view moved on while Thomas was speaking: he finishes the word he's saying and stops (Mark, 2026-12-18:
+    /// waiting for the end of Qwen's long sentences was "too long"; "can we cut off sub sentence?"), and the Diary
+    /// keeps every word with a mark where hearing stopped ("keep all the words... mark those words with a notation
+    /// that explains where they were cut off"). Thomas's own voice only: lines given to VoiceOver can't be taken back.
     private func cutShort(entry: UUID?) {
+        guard synth.isSpeaking, voicedUpTo > 0 else { return }
+        let heard = wordEnd > 0 ? lineStart + wordEnd : lineStart
         let dropped = voiceQueue.count
-        guard dropped > 0 else { return }
         voiceQueue.removeAll()
-        unspoken = max(0, unspoken - dropped)
-        if let entry, let i = diary.firstIndex(where: { $0.id == entry }), voicedUpTo < diary[i].words.count {
-            diary[i].heardUpTo = voicedUpTo
+        unspoken = max(1, unspoken - dropped)   // the line being said ends with its cancel (`utteranceEnded`)
+        synth.stopSpeaking(at: .word)
+        if let entry, let i = diary.firstIndex(where: { $0.id == entry }), heard < diary[i].words.count {
+            diary[i].heardUpTo = heard
         }
-        if unspoken == 0 { everythingSpoken() }
     }
 
     /// While Thomas speaks, keep checking the camera, so Signals stays live and a move cuts the old words short.
     private func speakWatching(since print: [UInt8], entry: UUID?) async {
+        var cut = false
         while unspoken > 0, !Task.isCancelled {
             if let lens, let frame = await lens.liveFrame() {
                 let now = Self.thumbnail(frame)
                 nowPrint = now
-                if !voiceQueue.isEmpty && Self.difference(now, print) >= Self.stillBelow {
+                if !cut && Self.difference(now, print) >= Self.stillBelow {
                     cutShort(entry: entry)
+                    cut = true
                 }
             }
             if unspoken > 0 { try? await Task.sleep(for: .milliseconds(250)) }
@@ -642,6 +651,12 @@ final class LiveEye: NSObject {
 }
 
 extension LiveEye: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange,
+                                       utterance: AVSpeechUtterance) {
+        let end = characterRange.location + characterRange.length
+        Task { @MainActor in self.wordEnd = end }
+    }
+
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in self.utteranceEnded() }
     }
