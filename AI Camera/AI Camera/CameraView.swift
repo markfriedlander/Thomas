@@ -492,10 +492,10 @@ struct CameraView: View {
     /// Signals' grid: the squares that changed since Thomas last spoke, over the part of the picture they cover.
     @ViewBuilder
     private var signalsGrid: some View {
-        if live.isOn, live.showsSignals, let gaze = live.lastGaze, let rect = lens.pictureRectInPreview {
+        if live.isOn, live.showsSignals, live.showsGaze, let gaze = live.lastGaze, let rect = lens.pictureRectInPreview {
             SignalsGaze(gaze: gaze, rect: rect, mirrored: lens.previewMirrored).ignoresSafeArea()
         }
-        if live.isOn, live.showsSignals, let now = live.nowPrint, let then = live.spokenPrint,
+        if live.isOn, live.showsSignals, live.showsChange, let now = live.nowPrint, let then = live.spokenPrint,
            let rect = lens.pictureRectInPreview {
             SignalsGrid(changes: LiveEye.squareChanges(now, then), rect: rect, mirrored: lens.previewMirrored)
                 // The preview layer's rect is measured from the screen's edge, so the grid is too: in landscape the

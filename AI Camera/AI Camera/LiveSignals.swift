@@ -80,14 +80,25 @@ struct SignalsGaze: View {
             guard gaze.rows > 0, gaze.cols > 0, gaze.values.count == gaze.rows * gaze.cols,
                   let top = gaze.values.max(), top > 0, rect.width > 0 else { return }
             let w = rect.width / CGFloat(gaze.cols), h = rect.height / CGFloat(gaze.rows)
+            // Only the squares that together hold half the eye's attention to the picture (Mark, 2026-12-18: "the
+            // higher scoring boxes... slightly fewer"): the eye's own numbers set the cutoff, so a fixed stare is a
+            // handful of boxes and a spread-out look more.
+            let sorted = gaze.values.sorted(by: >)
+            let half = sorted.reduce(0, +) / 2
+            var running: Float = 0, cutoff: Float = top
+            for v in sorted { running += v; cutoff = v; if running >= half { break } }
             for row in 0..<gaze.rows {
                 for col in 0..<gaze.cols {
-                    let v = CGFloat(gaze.values[row * gaze.cols + col] / top)
-                    guard v > 0.15 else { continue }
+                    let raw = gaze.values[row * gaze.cols + col]
+                    guard raw >= cutoff else { continue }
+                    let v = CGFloat(raw / top)
                     let shownCol = mirrored ? gaze.cols - 1 - col : col
                     let cell = CGRect(x: rect.minX + CGFloat(shownCol) * w, y: rect.minY + CGFloat(row) * h,
                                       width: w, height: h)
-                    context.fill(Path(cell), with: .color(Color(red: 0.25, green: 0.75, blue: 1).opacity(0.6 * v)))
+                    // Outlines (Mark, 2026-12-18, seen on the phone): the gaze reads as its own layer over the orange.
+                    context.stroke(Path(roundedRect: cell.insetBy(dx: 1.5, dy: 1.5), cornerRadius: 3),
+                                   with: .color(MapSwitches.gazeColor.opacity(0.35 + 0.65 * v)),
+                                   lineWidth: 1 + 2.5 * v)
                 }
             }
         }
@@ -110,8 +121,11 @@ struct LiveCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if live.showsSignals { SignalsCheck(live: live, compact: landscape) }
-            words
+            if live.showsSignals {
+                MapSwitches(live: live)
+                SignalsCheck(live: live, compact: landscape)
+            }
+            if live.showsWords { words }
             controls
         }
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
@@ -181,7 +195,8 @@ struct LiveCard: View {
                 Label("Signals", systemImage: live.showsSignals ? "waveform.path.ecg.rectangle.fill" : "waveform.path.ecg.rectangle")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white.opacity(live.showsSignals ? 1 : 0.8))
-                    .padding(.horizontal, 8).frame(minHeight: 44)
+                    .lineLimit(1).fixedSize()   // one line each: "Sig-nals" wrapped once Text joined the row
+                    .padding(.horizontal, 6).frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -189,11 +204,25 @@ struct LiveCard: View {
             .accessibilityValue(live.showsSignals ? "On" : "Off")
             .accessibilityHint("Shows what Thomas checks before he looks")
             .accessibilityAddTraits(.isToggle)
+            Button { live.showsWords.toggle() } label: {
+                Label("Text", systemImage: "text.alignleft")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white.opacity(live.showsWords ? 1 : 0.55))
+                    .lineLimit(1).fixedSize()   // one line each: "Sig-nals" wrapped once Text joined the row
+                    .padding(.horizontal, 6).frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show the words")
+            .accessibilityValue(live.showsWords ? "On" : "Off")
+            .accessibilityHint("Hide them to see more of the picture; Thomas still speaks")
+            .accessibilityAddTraits(.isToggle)
             if live.showsSignals {
                 Button(action: onOpenDiary) {
                     Label("Diary", systemImage: "book.pages")
                         .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 8).frame(minHeight: 44)
+                        .lineLimit(1).fixedSize()   // one line each: "Sig-nals" wrapped once Text joined the row
+                    .padding(.horizontal, 6).frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -212,6 +241,49 @@ struct LiveCard: View {
             .accessibilityValue(live.speaks ? "On" : "Off")
             .accessibilityAddTraits(.isToggle)
         }
+    }
+}
+
+/// Which maps show over the viewfinder, each a switch that is also the colors' key: ● Change (orange, Thomas's own
+/// check) and ● Gaze (blue, where a downloaded eye looked; not offered for Apple's eye, which doesn't reveal it).
+struct MapSwitches: View {
+    let live: LiveEye
+
+    static let changeColor = Color.orange
+    static let gazeColor = Color(red: 0.35, green: 0.8, blue: 1)
+
+    var body: some View {
+        HStack(spacing: 6) {
+            chip("Change", color: Self.changeColor, on: live.showsChange,
+                 hint: "Squares that changed since he last spoke, in orange") { live.showsChange.toggle() }
+            if case .mlx = Settings.shared.seer {
+                chip("Gaze", color: Self.gazeColor, on: live.showsGaze,
+                     hint: "Where the eye looked as it wrote, in blue") { live.showsGaze.toggle() }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func chip(_ title: String, color: Color, on: Bool, hint: String,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Circle().fill(on ? color : .clear)
+                    .overlay(Circle().stroke(color, lineWidth: 1.5))
+                    .frame(width: 10, height: 10)
+                Text(title).font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(on ? 1 : 0.6))
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(.white.opacity(on ? 0.16 : 0.06), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(.isToggle)
     }
 }
 

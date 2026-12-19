@@ -599,6 +599,13 @@ extension LocalAPIServer {
             // The Signals switch under the words: a tap toggles it (its button calls the same toggle).
             LiveEye.shared.showsSignals.toggle()
             return (200, json(["action": "signals", "showsSignals": LiveEye.shared.showsSignals]))
+        case "change", "gaze", "text":
+            // The Change and Gaze switches on the Signals card, and the Text button (each the same toggle a finger makes).
+            let live = LiveEye.shared
+            if action == "change" { live.showsChange.toggle() }
+            if action == "gaze" { live.showsGaze.toggle() }
+            if action == "text" { live.showsWords.toggle() }
+            return (200, json(["showsChange": live.showsChange, "showsGaze": live.showsGaze, "showsWords": live.showsWords]))
         case "diary":
             // The Diary button on the Signals card.
             bridge.tapDiary = true
@@ -607,7 +614,7 @@ extension LocalAPIServer {
             bridge.answerLiveWarning = action
             return (200, json(["action": action, "message": "Tapped \(action == "start" ? "Start" : "Cancel") on the live eye's warning."]))
         default:
-            return (400, #"{"error":"Pass X-Action: tap | start | cancel | speaker | signals | diary"}"#)
+            return (400, #"{"error":"Pass X-Action: tap | start | cancel | speaker | signals | change | gaze | text | diary"}"#)
         }
     }
 

@@ -89,6 +89,20 @@ final class LiveEye: NSObject {
     var showsSignals: Bool = UserDefaults.standard.bool(forKey: "liveShowsSignals") {
         didSet { UserDefaults.standard.set(showsSignals, forKey: "liveShowsSignals") }
     }
+    /// Which maps Signals draws over the viewfinder, each its own switch, either, both or neither (Mark,
+    /// 2026-12-18: "allow people to make their own choice... not forcing a user to look one way or the other"):
+    /// Change, Thomas's own check (orange), on to start; Gaze, where a downloaded eye looked (blue), off to start,
+    /// found and turned on. Gaze off records nothing, so it costs a look nothing. Remembered.
+    var showsChange: Bool = (UserDefaults.standard.object(forKey: "liveShowsChange") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(showsChange, forKey: "liveShowsChange") }
+    }
+    var showsGaze: Bool = UserDefaults.standard.bool(forKey: "liveShowsGaze") {
+        didSet { UserDefaults.standard.set(showsGaze, forKey: "liveShowsGaze") }
+    }
+    /// Show the words on the card (Mark, 2026-12-18: hide them to see more of the picture; the voice carries on).
+    var showsWords: Bool = (UserDefaults.standard.object(forKey: "liveShowsWords") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(showsWords, forKey: "liveShowsWords") }
+    }
 
     /// The Diary: every decision the live eye made, newest first, including the times it chose to stay quiet and
     /// why (Mark, 2026-12-18: "a diary basically of everything that was seen... the coolest part"). Kept while
@@ -491,7 +505,7 @@ final class LiveEye: NSObject {
         streamSpokenUpTo = 0
         do {
             let (text, gaze) = try await eye.liveLook(at: image, layerOne: Self.liveLayerOne,
-                                                      recordGaze: showsSignals) { [weak self] text in
+                                                      recordGaze: showsSignals && showsGaze) { [weak self] text in
                 guard let self, self.isOn else { return false }
                 if holdUntilDone { return true }
                 self.words = text
@@ -717,6 +731,7 @@ final class LiveEye: NSObject {
          "voiceOverRunning": UIAccessibility.isVoiceOverRunning, "lastProblem": lastProblem as Any,
          "speaking": synth.isSpeaking, "framesTapped": lens?.isTappingFrames ?? false,
          "eye": Settings.shared.seer.token, "showsSignals": showsSignals,
+         "showsChange": showsChange, "showsGaze": showsGaze, "showsWords": showsWords,
          "gaze": lastGaze.map { g -> [String: Any] in
              ["rows": g.rows, "cols": g.cols, "recorderMS": g.recorderMS,
               "imageShare": g.values.reduce(0, +), "max": g.values.max() ?? 0] } as Any,
