@@ -220,10 +220,12 @@ nonisolated struct CameraModel: Identifiable, Hashable, Sendable {
     /// model (Qwen and SmolVLM through EyeRecorder, Apple through EyeIntake, both hands' best guess).
     let trayShows: Set<TrayFeature>
 
-    /// How long this model took on Mark's iPhone 16 Plus (eye: one look, loading included; hand: one
+    /// How long this model took on Mark's iPhone 18 Pro Max (eye: one look, loading included; hand: one
     /// drawing at its default steps), shown on its card until it has been used on this device
-    /// (`ModelTimings`). `nil` until measured; never estimated. Measured 2026-11-14 with the phone cooled to
-    /// nominal before every shot, six shots pairing each eye with each hand: the middle of each model's shots.
+    /// (`ModelTimings`). `nil` until measured; never estimated. Re-measured 2026-12-18 (Mark: one phone on every
+    /// card) by tools/measure_timings.py: six shots pairing each eye with each hand, a warm-up shot per hand first,
+    /// the phone at "fair" (charging; it does not reach nominal then): the middle of each model's shots. Before:
+    /// iPhone 16 Plus, 2026-11-14 (Apple 4.9, Qwen 5.2, SmolVLM2 14.6, SD-2.1 10.5, SD-Turbo 12).
     var measuredSeconds: Double? = nil
 
     /// How this eye does in Live, measured (never estimated) on Mark's iPhone 18 Pro Max, 2026-12-18, walking with
@@ -390,7 +392,7 @@ nonisolated enum ModelCatalog {
         controls: [.temperature],   // GenerationOptions(temperature:)
         sampler: nil,               // Apple's eye takes temperature alone
         trayShows: [.words, .intake],
-        measuredSeconds: 4.9
+        measuredSeconds: 2.3
     )
 
     /// The fast prime. Downloaded, richer, unguarded.
@@ -418,7 +420,7 @@ nonisolated enum ModelCatalog {
         // card says to adjust presence_penalty 0-2. Temperature itself is the user's (default 0.6).
         sampler: SamplerRecipe(topP: 0.95, topK: 20, minP: 0, presencePenalty: 0),
         trayShows: [.words, .numbers, .gaze, .attention],
-        measuredSeconds: 5.2,
+        measuredSeconds: 3.2,
         liveNote: "In Live: about 2 seconds a look on an iPhone 18 Pro Max. Gaze adds little."
     )
 
@@ -458,7 +460,7 @@ nonisolated enum ModelCatalog {
         // so the decoder can't wander the whole vocabulary), until we learn its own.
         sampler: .conservative,
         trayShows: [.words, .numbers, .gaze, .attention],
-        measuredSeconds: 14.6,
+        measuredSeconds: 6.3,
         liveNote: "In Live: about 3.5 seconds a look on an iPhone 18 Pro Max. With Gaze on, about twice as long: this eye cuts the picture into many more squares, and most of its attention goes to its own words."
     )
 
@@ -509,7 +511,7 @@ nonisolated enum ModelCatalog {
         controls: [.steps],
         sampler: nil,
         trayShows: [.steps, .bestGuess],
-        measuredSeconds: 12.0
+        measuredSeconds: 3.6
     )
 
     /// The second hand — CoreML on the Neural Engine.
@@ -547,7 +549,7 @@ nonisolated enum ModelCatalog {
         controls: [.steps],
         sampler: nil,
         trayShows: [.steps, .bestGuess],
-        measuredSeconds: 10.5
+        measuredSeconds: 6.4
     )
 
     static let all: [CameraModel] = [apple, qwen, smolVLM2, sdTurbo, coreMLSD21]

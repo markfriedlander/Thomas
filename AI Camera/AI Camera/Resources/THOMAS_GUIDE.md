@@ -285,7 +285,7 @@ Open it from Preferences (the **Model Library** row, or tap the current eye or h
 **Tap a row to open its card**, which shows:
 
 - A plain description of the model, with its real trade-offs and no verdict. Which model is better is not Thomas's to say; they see differently.
-- **How long it takes**: "About 5.8 s to look on this Mac," the middle of your last few shots on this device; or, until you have used it here, the time measured on an iPhone 16 Plus, labeled as such.
+- **How long it takes**: "About 5.8 s to look on this Mac," the middle of your last few shots on this device; or, until you have used it here, the time measured on an iPhone 18 Pro Max, labeled as such.
 - **In the Developer Tray**: what the tray can show of this model's work, row by row, each marked **Shows** or **Not shown**. See [What the tray shows for each model](#what-the-tray-shows-for-each-model).
 - Its license.
 - **Download**, or **Select** / **Active** / **Selected**, and **Delete**.
@@ -504,11 +504,11 @@ There is always an eye and a hand, because no single small model can both see an
 
 | Eye | Size | License | About a look* | In short |
 |---|---|---|---|---|
-| **Apple Intelligence** | Built in | Apple's | 4.9 s | Already on the device, nothing to download. A filter stops some images before the model sees them; Thomas then asks again with the filter relaxed. Runs on your device, like every eye. |
-| **Qwen3.5-2B** | 1.6 GB | Apache 2.0 | 5.2 s | Downloaded. Sees differently from Apple's model, and largely ignores instructions about how to speak. No content filter. |
-| **SmolVLM2-500M** | 1.0 GB | Apache 2.0 | 14.6 s | The smallest eye, about 500 million parameters against Qwen's two billion. A different lineage, no content filter, so it says what it sees whatever you point it at. Takes the least room and the least memory. |
+| **Apple Intelligence** | Built in | Apple's | 2.3 s | Already on the device, nothing to download. A filter stops some images before the model sees them; Thomas then asks again with the filter relaxed. Runs on your device, like every eye. |
+| **Qwen3.5-2B** | 1.6 GB | Apache 2.0 | 3.2 s | Downloaded. Sees differently from Apple's model, and largely ignores instructions about how to speak. No content filter. |
+| **SmolVLM2-500M** | 1.0 GB | Apache 2.0 | 6.3 s | The smallest eye, about 500 million parameters against Qwen's two billion. A different lineage, no content filter, so it says what it sees whatever you point it at. Takes the least room and the least memory. |
 
-*Measured on an iPhone 16 Plus, loading included. Once you use a model, its Model Library card shows your own device's time instead.
+*Measured on an iPhone 18 Pro Max, loading included. Once you use a model, its Model Library card shows your own device's time instead.
 
 Apple's eye needs a device with Apple Intelligence, with Apple Intelligence turned on. Thomas works on a fresh install with Apple's eye alone: the photograph and the words, with no download at all.
 
@@ -516,10 +516,10 @@ Apple's eye needs a device with Apple Intelligence, with Apple Intelligence turn
 
 | Hand | Size | License | About a drawing* | In short |
 |---|---|---|---|---|
-| **SD-Turbo (MLX)** | 2.4 GB | Stability AI Community License (free for users under $1M revenue) | 12 s | Draws on the GPU in a handful of steps. Never sees your photograph. |
-| **SD-2.1 (Core ML)** | 1.1 GB | CreativeML OpenRAIL++-M | 10.5 s | Draws on the Neural Engine, using about a third of the memory and running cooler. Prepared for your device after downloading and after each update. The only hand that can work with the eye off (the silent loop). |
+| **SD-Turbo (MLX)** | 2.4 GB | Stability AI Community License (free for users under $1M revenue) | 3.6 s | Draws on the GPU in a handful of steps. Never sees your photograph. |
+| **SD-2.1 (Core ML)** | 1.1 GB | CreativeML OpenRAIL++-M | 6.4 s | Draws on the Neural Engine, using about a third of the memory and running cooler. Prepared for your device after downloading and after each update. The only hand that can work with the eye off (the silent loop). |
 
-*Measured on an iPhone 16 Plus at the default steps.
+*Measured on an iPhone 18 Pro Max at the default steps.
 
 ---
 

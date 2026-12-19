@@ -1464,7 +1464,7 @@ struct PreferencesView: View {
             return "About \(format(own.seconds)) \(verb) on this \(ThisDevice.deviceKind)"
         }
         if let measured = model.measuredSeconds {
-            return "About \(format(measured)) \(verb) on an iPhone 16 Plus"
+            return "About \(format(measured)) \(verb) on an iPhone 18 Pro Max"
         }
         return nil
     }
@@ -1607,7 +1607,7 @@ struct PreferencesView: View {
                             body: "When a description runs too long for the hand, the same eye first shortens it to fit. Frame 2 can show what the hand received (the chain with no hidden step: the drawing was made from exactly these words) or the eye's full words, even the part the hand didn't get. On most shots they are the same.")
         case "hand":
             return PrefHelp(id: key, kicker: "THE HAND", title: "Which hand",
-                            body: "The hand reads only the eye's words and never sees your photograph, except in the silent loop, where SD-2.1 reads the photo itself.\n\nSD-2.1 draws on the Neural Engine through Core ML; SD-Turbo draws through MLX in a handful of steps. Both are downloaded in the Model Library. Drawing takes about 10 to 12 seconds on an iPhone 16 Plus; each Model Library card says how long on this \(device).")
+                            body: "The hand reads only the eye's words and never sees your photograph, except in the silent loop, where SD-2.1 reads the photo itself.\n\nSD-2.1 draws on the Neural Engine through Core ML; SD-Turbo draws through MLX in a handful of steps. Both are downloaded in the Model Library. Drawing takes about 4 to 6 seconds on an iPhone 18 Pro Max; each Model Library card says how long on this \(device).")
         case "steps":
             return PrefHelp(id: key, kicker: "THE HAND", title: "Steps",
                             body: "The hand draws by starting from static and removing a little of it at each step. More steps mean more detail and a little more time. The useful range belongs to the model: SD-Turbo draws in a handful, SD-2.1 wants about twenty.")

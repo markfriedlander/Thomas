@@ -979,8 +979,8 @@ struct ModelTimingView: View {
                  spoken: "About \(Self.spoken(own.seconds)) \(verb) on this \(ThisDevice.deviceKind)",
                  note: own.count == 1 ? "From your last shot." : "The middle of your last \(own.count) shots.")
         } else if let measured = model.measuredSeconds {
-            line("About \(Self.format(measured)) \(verb) on an iPhone 16 Plus",
-                 spoken: "About \(Self.spoken(measured)) \(verb) on an iPhone 16 Plus",
+            line("About \(Self.format(measured)) \(verb) on an iPhone 18 Pro Max",
+                 spoken: "About \(Self.spoken(measured)) \(verb) on an iPhone 18 Pro Max",
                  note: "Measured, until you've used it here.")
         }
         if let live = model.liveNote {
