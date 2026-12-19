@@ -118,16 +118,27 @@ struct LiveCard: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
+                        Color.clear.frame(height: 1).id("start")
                         text
                         Color.clear.frame(height: 1).id("newest")
                     }
                 }
                 .scrollIndicators(.visible)
-                .onAppear { proxy.scrollTo("newest", anchor: .bottom) }
-                .onChange(of: shown) { _, _ in proxy.scrollTo("newest", anchor: .bottom) }
+                .onAppear { follow(proxy) }
+                .onChange(of: shown) { _, _ in follow(proxy) }
             }
         }
         .frame(maxHeight: wordsMaxHeight)
+    }
+
+    /// One spoken sentence: show its start, in step with the voice (a long one was cut off at the top, landscape
+    /// walk 2026-12-18). The whole words as they stream: follow the newest.
+    private func follow(_ proxy: ScrollViewProxy) {
+        if live.speaks, !UIAccessibility.isVoiceOverRunning, live.speakingLine != nil {
+            proxy.scrollTo("start", anchor: .top)
+        } else {
+            proxy.scrollTo("newest", anchor: .bottom)
+        }
     }
 
     private var controls: some View {
