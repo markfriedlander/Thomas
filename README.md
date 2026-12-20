@@ -90,6 +90,11 @@ Models, downloaded by the user under their own licenses: Stable Diffusion 2.1 (C
 OpenRAIL++-M), SD-Turbo (Stability AI Community License), Qwen3.5-2B and SmolVLM2-500M (Apache 2.0).
 **Powered by Stability AI.**
 
+## Support
+
+[markfriedlander.github.io/Thomas/support](https://markfriedlander.github.io/Thomas/support.html)
+[appsbymarkf@gmail.com](mailto:appsbymarkf@gmail.com)
+
 ## License
 
 Thomas is released under the MIT License. See [LICENSE](LICENSE).
