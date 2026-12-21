@@ -10,6 +10,8 @@ Thomas teaches by not hiding. A real camera does not rename its controls: the di
 
 ## Your first shot
 
+**The first time you open Thomas, a welcome shows the three frames** and offers two ways on: **Set up the hand**, a short setup that downloads a hand so your shots get their drawing, or **Start shooting**. If Apple's eye can't look on your device, the button says **Set up the eye and hand**, and the setup starts with SmolVLM2, the lightest eye. When the welcome closes, Thomas asks for the camera and your location. Until a hand is installed, the same setup waits at the top of the Preferences front.
+
 You can use Thomas without reading another word of this guide:
 
 1. **Point and press.** On a fresh install Thomas uses Apple's eye, which is already on your device. Press the shutter.
@@ -21,6 +23,7 @@ That is two of the three frames, with nothing downloaded. For the third, the dra
 4. **Open Preferences** with the Preferences button (a sliders icon, upper right), tap **Model Library**, and download a hand: **SD-2.1** is smaller and runs cooler; **SD-Turbo** draws in fewer steps.
 5. **Turn on Draw the third frame** on the HAND page. Thomas switches you to the triptych, photo, words and drawing on one plate, so you see all three.
 6. **Shoot again**, then open the Dark Room with the Dark Room button (a tray icon, upper right) and tap **Watch** to see the machine work: where the eye looked as it chose each word, and the drawing forming step by step.
+7. **Or let him talk.** Tap **LIVE** in the upper left and Thomas says what the camera sees, out loud, as you move. See [Live](#live).
 
 Everything else in this guide is depth you can come back to.
 
@@ -31,10 +34,11 @@ Everything else in this guide is depth you can come back to.
 1. **[Your first shot](#your-first-shot)**: up and running in a minute.
 2. **[Three frames, one press](#three-frames-one-press)**: the one idea behind the whole app.
 3. **[Screens and settings](#screens-and-settings)**: a tour of everything you can see and touch, the camera screen, Preferences page by page, the Model Library, and the Dark Room.
-4. **[The Developer Tray](#the-developer-tray)**: watching a shot develop, moment by moment, and what the numbers, the glowing squares, and the steps really are.
-5. **[The models](#the-models)**: the eyes and hands Thomas can use, and how they differ.
-6. **[Privacy](#privacy)**: what stays on your device, and the one thing that can leave.
-7. **[Glossary](#glossary)**: the real terms, each explained in plain words.
+4. **[Live](#live)**: Thomas saying what he sees as you move, what he checks before he speaks, and the Diary of what he decided.
+5. **[The Developer Tray](#the-developer-tray)**: watching a shot develop, moment by moment, and what the numbers, the glowing squares, and the steps really are.
+6. **[The models](#the-models)**: the eyes and hands Thomas can use, and how they differ.
+7. **[Privacy](#privacy)**: what stays on your device, and the one thing that can leave.
+8. **[Glossary](#glossary)**: the real terms, each explained in plain words.
 
 ---
 
@@ -71,11 +75,12 @@ A note on wording: Thomas's screens say "iPhone," "iPad," or "Mac" to match the 
 The camera screen is kept almost empty on purpose: the viewfinder and the shutter, and a few quiet controls in the corners.
 
 - **The viewfinder** fills the middle. It always shows the whole picture the camera will take, so on a screen of a different shape you will see black bands at the edges. Nothing you see is cropped away later, except in the square layouts (below).
-- **Upper left: the status panel.** Small labeled capsules that appear only while something needs saying (a shot developing, the device cooling down). See [The status capsules](#the-status-capsules).
+- **Upper left: the LIVE button, and below it the status panel.** **LIVE** starts Thomas saying what he sees, out loud, as you point the camera; see [Live](#live). It is not there on a Mac. Below it, small labeled capsules that appear only while something needs saying (a shot developing, the device cooling down). See [The status capsules](#the-status-capsules).
 - **Upper right: the Dark Room button** (a tray icon) and **the Preferences button** (a sliders icon).
 - **Bottom center: the shutter.**
 - **Bottom left: flip the camera** (front or back). It appears only when there is a second camera to flip to. A Mac with only its built-in camera has none, so the button is hidden there.
 - **Bottom right: the Photos button.** Opens your Photos app, where finished shots land. It bounces when a new shot arrives.
+- **While Live is on, the shutter and the Photos button are hidden**, and only the flip stays. A shot taken during Live couldn't develop until Live ended anyway; the flip stays because pointing the front camera at yourself and asking what he sees is one of the better things to do with Live.
 
 Nothing about the result ever appears on the camera screen. It shows you the world; the shot shows up in Photos.
 
@@ -340,6 +345,121 @@ Thomas's version, its MIT license and copyright, a link to its source code ("Tho
 
 ---
 
+## Live
+
+Press the shutter and Thomas takes one picture and thinks about it for a while. **Live is the other way to use him: he looks at the viewfinder over and over and says what he sees, out loud, while you move.** Nothing is photographed and nothing is saved to Photos. It is Thomas talking, not Thomas shooting.
+
+Live is on iPhone and iPad. It is not offered on a Mac.
+
+### Before you start
+
+The first time you turn Live on, Thomas shows this, and shows it again once three months have passed:
+
+*"Thomas will say what the camera sees, out loud, as you point it. He is sometimes wrong, and he sounds just as sure when he is. Don't rely on him where a mistake could hurt you, such as crossing a street, reading a medicine label, or finding your way."*
+
+That is not legal throat-clearing; it is the most useful thing to know about the machine. A vision model describes what a picture most resembles, which is not always what is in front of you. Pointed at a granite countertop during testing, Thomas called it "a dark, sticky substance", in exactly the same even voice he uses when he is right.
+
+The warning comes the first time and then every three months, rather than every time, because a warning shown on every use stops being read.
+
+### Turning it on and off
+
+- **Tap LIVE** in the upper left. The button turns red with a dot, like a recording light, while he is running.
+- **Tap it again to stop.**
+- **With VoiceOver on, a two-finger double tap** anywhere on the screen also starts and stops him. This is VoiceOver's "magic tap", so there is no small button to find first.
+- **The speaker button** on the Live card mutes him. He keeps looking and the words keep appearing; he just stops speaking.
+- **The Text button** hides the words so you can see more of the picture. The voice carries on.
+
+### What happens while he is running
+
+Thomas looks at the viewfinder, writes a description, and speaks it **sentence by sentence as it arrives** rather than waiting for the whole thing. The card shows the sentence he is speaking, in time with his voice. Then he looks again.
+
+**If you move the camera while he is talking, he finishes the sentence he is on and stops.** Cutting him off at the word was tried first and taken out the same evening: moving about, Thomas never got a whole thought out, and a stream of half-sentences is worse than a slightly late one.
+
+He looks through **whichever eye you have chosen**: Apple's, Qwen3.5-2B or SmolVLM2. Apple's is the fastest and needs no download. Only a downloaded eye can show you its gaze (below).
+
+**Each look is a fresh question.** Thomas never tells the eye what it said last time. An early version did, asking only for what had changed, and it backfired: shown its own words, the model repeated them almost exactly, so Thomas's own comparison found a match every time and he fell silent. Eighteen looks in thirty-five seconds, seventeen of them judged "nothing new". So the eye answers afresh every time, and **Thomas alone decides whether the new words are worth saying.**
+
+### When Thomas stays quiet
+
+He holds his tongue in two cases, and the Diary records both.
+
+**The view has not moved.** Before each look, Thomas reduces the frame to a **16 × 16 grey thumbnail** and compares it with the last one. The difference is a number from 0 to 255, and **below 20 he counts it as the same view and does not look again.** The line was measured rather than guessed: a phone lying still reads about 1 to 3, a phone held in the hand pointed at the same thing reads 14 to 25, and turning to something new reads 28 to 41.
+
+Each thumbnail has its own overall brightness taken away before they are compared, so only the *arrangement* of the picture counts. Without that, a phone lying still read 5.6 to 7.5: the room's lights flickering, or the exposure drifting. Thomas should not start talking because a bulb dimmed.
+
+**The words say what the last ones said.** If a new description shares 60% or more of its meaningful words with the one he just spoke, he keeps it to himself. The Diary shows that as "Held back: words N% alike". Short, common words are left out of that comparison, so it is the nouns that count.
+
+### Signals: watching him think
+
+**Signals** is a switch on the Live card that shows the working, in the spirit of the Developer Tray. With it on, the card gains:
+
+- **The change score**, the 0 to 255 number above, with **the line at 20** drawn on a meter, and in words: "under the line: he waits" or "over the line: he looks".
+- **The two grey squares**, labelled **last** and **now**: the actual 16 × 16 thumbnails he is comparing. They are tiny and coarse because that is genuinely all he looks at.
+- **A glowing grid over the viewfinder**, each of its 256 squares lit by how much that part of the picture changed.
+
+Two switches below control what is drawn over the viewfinder, and are also the key to its colors:
+
+| Switch | Color | What it draws |
+|---|---|---|
+| **Change** | Orange | Where the picture moved since he last spoke. On to start. |
+| **Gaze** | Blue | Where the eye's attention went while it wrote. Off to start. |
+
+Either, both or neither. Both together answer the question worth asking: **did he look at the thing that changed?**
+
+**Gaze** needs a downloaded eye; Apple's does not report where it looked. It draws only **the squares that together hold half of the eye's attention to the picture**, as outlines, bolder where it looked harder. In testing, Qwen's gaze landed on the things it named: a green object and a sphere, outlined where it said they were. SmolVLM2 sends only about 5% of its attention to the picture at all, spread thin, which is itself worth seeing.
+
+**With Gaze off, nothing about the eye's attention is recorded at all.**
+
+### The Diary
+
+**The Diary is every decision Live made, newest first**, including the times he decided to say nothing, and why. It is the Dark Room's cousin: the Dark Room keeps the record of your shots; the Diary keeps the record of what he saw.
+
+Open it from the **Diary** button on the Live card, or from the **Diary** row on the Preferences front, under the Dark Room.
+
+Each entry carries the time, how long the look took, the change score, and the place: a place name, or the GPS coordinates if place names are off. You will see entries like:
+
+- **Spoke**: the full description, with how long the look took.
+- **Skipped 4 times: the view hadn't moved**: he checked the thumbnail and did not bother the eye.
+- **Held back: words 78% alike**: he looked, the eye wrote, and he decided you had already heard it.
+- A description with Hal's **scissors** in it, marking where he stopped speaking because the view moved. The words after the scissors are the ones you didn't hear, kept whole and dimmed.
+
+| Control | What it does |
+|---|---|
+| **Keep the diary** | Off to start: the Diary lasts while Thomas is open and then goes. On, it is saved on this device and survives a restart. Turning it off asks first, then deletes it. |
+| **Share** | Sends the words themselves, so they paste into a message or a note. |
+| **Save as a file** | Writes a plain text file and asks where to put it in Files. |
+| **Clear** | Empties it now. |
+
+The Diary is kept on your device and nowhere else.
+
+### What Live costs
+
+Measured on an **iPhone 18 Pro Max**; an older phone will be slower.
+
+| Eye | One look | With Gaze on |
+|---|---|---|
+| **Apple's eye** | under 1 second | not available |
+| **Qwen3.5-2B** | 0.8 to 3.2 seconds, about 2 | almost no extra time |
+| **SmolVLM2** | about 3.5 seconds | about 7 seconds |
+
+The Model Library states each eye's measured Live time, and what Gaze costs it, on its card.
+
+**Heat.** Looking over and over is real work. About five minutes of walking with Qwen left the phone at "fair", the second of Apple's four heat levels. Thomas watches the temperature: when the device gets seriously hot he says so and rests 15 seconds between looks, and if it gets hotter still he stops looking until it cools.
+
+**Memory.** When you stop Live, **a downloaded eye is unloaded straight away**, about 1.6 GB handed back within seconds. There is no reason to keep a model in memory when nothing is using it.
+
+### Live and your shots
+
+Live and the Dark Room take turns. While Live is on, the shutter and Photos buttons are hidden, and shots waiting in the Dark Room wait a little longer. Turn Live off and developing picks up where it was.
+
+### Live with VoiceOver
+
+With VoiceOver on, Thomas does not speak in his own voice. **His words go to VoiceOver**, so you hear one voice and not two talking over each other. The sentences still arrive one at a time as he writes them: a live description is no use if you have to wait for the whole paragraph.
+
+Mute still means silent. The two-finger double tap starts and stops him.
+
+---
+
 ## The Developer Tray
 
 The Developer Tray opens a shot up and shows you, moment by moment, what the machine actually did: what the eye made of your photo before it had a single word, where it looked as it chose each word, what words the hand received, and the drawing forming step by step. Everything in it is real data recorded from that shot. Nothing is a sample, an illustration, or an estimate.
@@ -551,6 +671,8 @@ Thomas is open source. If you would rather read the code than take any of this o
 
 **Attention sink.** A fixed place where a model parks spare attention. It shows up as a square that glows for nearly every word. Real, and normal.
 
+**Change score.** How different the viewfinder is from the last time Thomas looked, from 0 (identical) to 255. Below 20 he treats it as the same view. See [When Thomas stays quiet](#when-thomas-stays-quiet).
+
 **Core ML.** Apple's system for running machine-learning models, used here to run SD-2.1 on the Neural Engine.
 
 **Decoder.** The last part of drawing, which turns the model's numbers into a picture you can see.
@@ -559,7 +681,11 @@ Thomas is open source. If you would rather read the code than take any of this o
 
 **Embedding.** Another name for a vector that places something (a word, a patch of a photo) on a model's map of ideas.
 
+**Gaze.** Where a vision model's attention went over the picture while it chose its words. Thomas draws it over the viewfinder in Live, and over your photograph in the Developer Tray. A downloaded eye reports it; Apple's eye does not.
+
 **Latent / working image.** What the hand is actually holding partway through a drawing: a compact grid of numbers, shown in the tray as a picture.
+
+**Magic tap.** A VoiceOver gesture, a two-finger double tap anywhere on the screen, that an app wires to its single most important action. In Thomas it starts and stops Live.
 
 **Matrix.** A table of numbers. All of a photo's square vectors, stacked, make one.
 
